@@ -1,8 +1,5 @@
 #pragma once
-#define ARMA_DONT_PRINT_FAST_MATH_WARNING
-#include <armadillo>
-#include <print>
-#include <omp.h>
+#include "misc.hpp"
 
 std::pair<arma::vec, arma::vec> gaujac(size_t n, double alpha, double beta);
 
@@ -13,6 +10,11 @@ constexpr std::pair<std::array<double, N>, std::array<double, N>> gaujac(size_t 
     const size_t MAXIT = 10;
     const double EPS = 1.0e-14; // EPS is the relative precision.
     double z = 0;
+    const double alphabeta = alpha+beta;
+    const double l1 = LGAMMA[size_t(2*alpha+2*n-1)];
+    const double l2 = LGAMMA[size_t(2*beta+2*n-1)];
+    const double l3 = LGAMMA[2*n+1];
+    const double l4 = LGAMMA[size_t(2*n+2*alphabeta+1)];
     for (size_t i = 0; i < n; i++) // Loop over the desired roots.
     {
         if (i == 0) // Initial guess for the largest root.
@@ -53,7 +55,6 @@ constexpr std::pair<std::array<double, N>, std::array<double, N>> gaujac(size_t 
         }
         else // Initial guess for the other roots.
             z = 3*x[i-1]-3*x[i-2]+x[i-3];
-        double alphabeta = alpha+beta;
         double temp, p2, pp;
         for (size_t its = 1; its <= MAXIT; its++) // Refinement by Newton's method.
         {
@@ -86,16 +87,87 @@ constexpr std::pair<std::array<double, N>, std::array<double, N>> gaujac(size_t 
             }
         }
         x[i] = z;
-        double l1 = log(tgamma(alpha+n));
-        double l2 = log(tgamma(beta+n));
-        double l3 = log(tgamma(n+1));
-        double l4 = log(tgamma(n+alphabeta+1));
         w[i] = exp(l1 + l2 - l3 - l4) * temp*pow(2, alphabeta)/(pp*p2);
     }
     std::reverse(x.begin(), x.begin()+n);
     std::reverse(w.begin(), w.begin()+n);
     return {x, w};
 }
+
+constexpr std::array<std::pair<std::array<double, NMAX>, std::array<double, NMAX>>, NMAX> GAUJACA
+    = []() -> std::array<std::pair<std::array<double, NMAX>, std::array<double, NMAX>>, NMAX>
+{
+    std::array<std::pair<std::array<double, NMAX>, std::array<double, NMAX>>, NMAX> GJ = {};
+    GJ[0].first  = {0.0};
+    GJ[0].second = {0.0};
+    for (size_t i = 1; i < NMAX; i++)
+    {
+        auto [X, W] = gaujac<NMAX>(i, 0.5, 0.0);
+        GJ[i].first  = X;
+        GJ[i].second = W;
+    }
+    return GJ;
+}();
+
+constexpr std::array<std::pair<std::array<double, NMAX>, std::array<double, NMAX>>, NMAX> GAUJACB
+    = []() -> std::array<std::pair<std::array<double, NMAX>, std::array<double, NMAX>>, NMAX>
+{
+    std::array<std::pair<std::array<double, NMAX>, std::array<double, NMAX>>, NMAX> GJ = {};
+    GJ[0].first  = {0.0};
+    GJ[0].second = {0.0};
+    for (size_t i = 1; i < NMAX; i++)
+    {
+        auto [X, W] = gaujac<NMAX>(i, 0.0, 0.5);
+        GJ[i].first  = X;
+        GJ[i].second = W;
+    }
+    return GJ;
+}();
+
+constexpr std::array<std::pair<std::array<double, NMAX>, std::array<double, NMAX>>, NMAX> GAUJACA2
+    = []() -> std::array<std::pair<std::array<double, NMAX>, std::array<double, NMAX>>, NMAX>
+{
+    std::array<std::pair<std::array<double, NMAX>, std::array<double, NMAX>>, NMAX> GJ = {};
+    GJ[0].first  = {0.0};
+    GJ[0].second = {0.0};
+    for (size_t i = 1; i < NMAX; i++)
+    {
+        auto [X, W] = gaujac<NMAX>(i,-0.5, 0.0);
+        GJ[i].first  = X;
+        GJ[i].second = W;
+    }
+    return GJ;
+}();
+
+constexpr std::array<std::pair<std::array<double, NMAX>, std::array<double, NMAX>>, NMAX> GAUJACB2
+    = []() -> std::array<std::pair<std::array<double, NMAX>, std::array<double, NMAX>>, NMAX>
+{
+    std::array<std::pair<std::array<double, NMAX>, std::array<double, NMAX>>, NMAX> GJ = {};
+    GJ[0].first  = {0.0};
+    GJ[0].second = {0.0};
+    for (size_t i = 1; i < NMAX; i++)
+    {
+        auto [X, W] = gaujac<NMAX>(i, 0.0,-0.5);
+        GJ[i].first  = X;
+        GJ[i].second = W;
+    }
+    return GJ;
+}();
+
+constexpr std::array<std::pair<std::array<double, NMAX>, std::array<double, NMAX>>, NMAX> GAUJACU2
+    = []() -> std::array<std::pair<std::array<double, NMAX>, std::array<double, NMAX>>, NMAX>
+{
+    std::array<std::pair<std::array<double, NMAX>, std::array<double, NMAX>>, NMAX> GJ = {};
+    GJ[0].first  = {0.0};
+    GJ[0].second = {0.0};
+    for (size_t i = 1; i < NMAX; i++)
+    {
+        auto [X, W] = gaujac<NMAX>(i,-0.5,-0.5);
+        GJ[i].first  = X;
+        GJ[i].second = W;
+    }
+    return GJ;
+}();
 
 template <size_t N>
 std::pair<arma::vec, arma::vec> convert(size_t n, std::pair<std::array<double, N>, std::array<double, N>> xw)
