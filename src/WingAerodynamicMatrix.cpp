@@ -481,60 +481,57 @@ void Wing::aerodynamicMatrix()
                 y_gl     =-y_gl;
                 dy_gldx1 =-dy_gldx1;
                 dy_gldx2 =-dy_gldx2;
-                for (size_t jj = 0; jj < ny; jj++)
+                arma::mat  T1(nx, nx, arma::fill::zeros);
+                arma::mat dT1(nx, nx, arma::fill::zeros);
+                T1.col(0)   = phi1->constant(nx);
+                dT1.col(0)  = phi1->constantDerivative(nx);
+                T1.col(1)   = phi1->linear(x1_gl);
+                dT1.col(1)  = phi1->linearDerivative(nx);
+                for (size_t p = 1; p < nx-1; p++)
                 {
-                    double  w2 = phi2->weightFunction(x2_gl(jj));
-                    double dw2 = phi2->weightFunctionDerivative(x2_gl(jj));
-
-                    double t2   = phi2->constant(); // First Polynomial (j)
-                    double t2p1 = phi2->linear(x2_gl(jj)); // Second Polynomial (j+1 -> jp1)
-
-                    double dt2   = phi2->constantDerivative();
-                    double dt2p1 = phi2->linearDerivative();
-                    for (size_t q = 0; q < ny; q++) // Loop over Polynomial 2-direction
-                    {
-                        double  psi2 = w2*t2;
-                        double dpsi2 = w2*dt2 + dw2*t2;
-                        for (size_t ii = 0; ii < nx; ii++)
-                        {
-                            double  w1 = phi1->weightFunction(x1_gl(ii));
-                            double dw1 = phi1->weightFunctionDerivative(x1_gl(ii));
-
-                            double t1   = phi1->constant(); // First Polynomial (i)
-                            double t1p1 = phi1->linear(x1_gl(ii)); // Second Polynomial (i+1 -> ip1)
-
-                            double dt1   = phi1->constantDerivative();
-                            double dt1p1 = phi1->linearDerivative();
-                            for (size_t p = 0; p < nx; p++) // Loop over Polynomial 1-direction
+                    phi1->next(p,  x1_gl, T1);
+                    phi1->nextDerivative(p, x1_gl, T1, dT1);
+                }
+                arma::mat  T2(ny, ny, arma::fill::zeros);
+                arma::mat dT2(ny, ny, arma::fill::zeros);
+                T2.col(0)   = phi2->constant(ny);
+                dT2.col(0)  = phi2->constantDerivative(ny);
+                T2.col(1)   = phi2->linear(x2_gl);
+                dT2.col(1)  = phi2->linearDerivative(ny);
+                for (size_t q = 1; q < ny-1; q++)
+                {
+                    phi2->next(q,  x2_gl, T2);
+                    phi2->nextDerivative(q, x2_gl, T2, dT2);
+                }
+                arma::vec  w1 = phi1->weightFunction(x1_gl);
+                arma::vec dw1 = phi1->weightFunctionDerivative(x1_gl);
+                arma::vec  w2 = phi2->weightFunction(x2_gl);
+                arma::vec dw2 = phi2->weightFunctionDerivative(x2_gl);
+                arma::mat  psi1 = w1% T1;
+                arma::mat dpsi1 = w1%dT1 + dw1%T1;
+                arma::mat  psi2 = w2% T2;
+                arma::mat dpsi2 = w2%dT2 + dw2%T2;
+                #pragma omp parallel for default(shared)
+                for (size_t j = j_min; j < j_max; j++) // Loop over Collocation Points in 2-direction
+                    for (size_t i = i_min; i < i_max; i++) // Loop over Collocation Points in 1-direction
+                        for (size_t jj = 0; jj < ny; jj++)
+                            for (size_t ii = 0; ii < nx; ii++)
                             {
-                                double  psi1 = w1*t1;
-                                double dpsi1 = w1*dt1 + dw1*t1;
-                                double dmudx1 = dpsi1 *  psi2;
-                                double dmudx2 =  psi1 * dpsi2;
-                                #pragma omp parallel for default(shared)
-                                for (size_t j = j_min; j < j_max; j++) // Loop over Collocation Points in 2-direction
-                                    for (size_t i = i_min; i < i_max; i++) // Loop over Collocation Points in 1-direction
+                                arma::vec::fixed<2> r = {x_gl(ii, jj) - xC(i, j), y_gl(ii, jj) - yC(i, j)};
+                                double r3 = pow(norm(r), 3);
+                                for (size_t q = 0; q < ny; q++) // Loop over Polynomial 2-direction
+                                {
+                                    for (size_t p = 0; p < nx; p++) // Loop over Polynomial 1-direction
                                     {
-                                        arma::vec::fixed<2> r = {x_gl(ii, jj) - xC(i, j), y_gl(ii, jj) - yC(i, j)};
-                                        double r3 = pow(norm(r), 3);
+                                        double dmudx1 = dpsi1(ii, p) *  psi2(jj, q);
+                                        double dmudx2 =  psi1(ii, p) * dpsi2(jj, q);
+
                                         A(i+j*nx, p+q*nx) -= gl_1[ii].weight*gl_2[jj].weight/r3
                                                     *(r(0)*(dy_gldx2(ii, jj)*dmudx1 - dy_gldx1(ii, jj)*dmudx2)
                                                     - r(1)*(dx_gldx2(ii, jj)*dmudx1 - dx_gldx1(ii, jj)*dmudx2));
                                     }
-                                std::swap(t1, t1p1); // Swap order so the oldest Polynomial will be overwritten
-                                phi1->next(p, x1_gl(ii), t1, t1p1);
-
-                                std::swap(dt1, dt1p1);
-                                phi1->nextDerivative(p, x1_gl(ii), t1, dt1, dt1p1);
+                                }
                             }
-                        }
-                        std::swap(t2, t2p1); // Swap order so the oldest Polynomial will be overwritten
-                        phi2->next(q, x2_gl(jj), t2, t2p1);
-
-                        std::swap(dt2, dt2p1);
-                        phi2->nextDerivative(q, x2_gl(jj), t2, dt2, dt2p1);
-                    }
-                }
                 for (const Wake* w:wakes)
                     for (size_t c = 0; c < 4; c++)
                         if (chi[c] == w->chi)
@@ -1236,13 +1233,40 @@ void Wing::aerodynamicMatrix()
                 arma::cube ec_gl  = MetricContra(e_c_gl);
                 arma::mat e_gl = e_c_gl.slice(0)%e_c_gl.slice(2) - pow(e_c_gl.slice(1), 2);
                 arma::mat sqrt_a = sqrt(e_gl%(1 + ec_gl.slice(0)%pow(dz_gldx1, 2) + 2*ec_gl.slice(1)%dz_gldx1%dz_gldx2 + ec_gl.slice(2)%pow(dz_gldx2, 2)));
+                arma::mat  T1(nx, nx, arma::fill::zeros);
+                arma::mat dT1(nx, nx, arma::fill::zeros);
+                T1.col(0)   = phi1->constant(nx);
+                dT1.col(0)  = phi1->constantDerivative(nx);
+                T1.col(1)   = phi1->linear(x1_gl);
+                dT1.col(1)  = phi1->linearDerivative(nx);
+                for (size_t p = 1; p < nx-1; p++)
+                {
+                    phi1->next(p,  x1_gl, T1);
+                    phi1->nextDerivative(p, x1_gl, T1, dT1);
+                }
+                arma::mat  T2(ny, ny, arma::fill::zeros);
+                arma::mat dT2(ny, ny, arma::fill::zeros);
+                T2.col(0)   = phi2->constant(ny);
+                dT2.col(0)  = phi2->constantDerivative(ny);
+                T2.col(1)   = phi2->linear(x2_gl);
+                dT2.col(1)  = phi2->linearDerivative(ny);
+                for (size_t q = 1; q < ny-1; q++)
+                {
+                    phi2->next(q,  x2_gl, T2);
+                    phi2->nextDerivative(q, x2_gl, T2, dT2);
+                }
+                arma::vec  w1 = phi1->weightFunction(x1_gl);
+                arma::vec dw1 = phi1->weightFunctionDerivative(x1_gl);
+                arma::vec  w2 = phi2->weightFunction(x2_gl);
+                arma::vec dw2 = phi2->weightFunctionDerivative(x2_gl);
+                arma::mat  psi1 = w1% T1;
+                arma::mat dpsi1 = w1%dT1 + dw1%T1;
+                arma::mat  psi2 = w2% T2;
+                arma::mat dpsi2 = w2%dT2 + dw2%T2;
                 #pragma omp parallel for default(shared)
                 for (size_t j = j_min; j < j_max; j++) // Loop over Collocation Points in 2-direction
                     for (size_t i = i_min; i < i_max; i++) // Loop over Collocation Points in 1-direction
                         for (size_t ii = 0; ii < nx; ii++)
-                        {
-                            double  w1 = phi1->weightFunction(x1_gl(ii));
-                            double dw1 = phi1->weightFunctionDerivative(x1_gl(ii));
                             for (size_t jj = 0; jj < ny; jj++)
                             {
                                 arma::vec::fixed<3> r = {x_gl(ii, jj) - xC(i, j), y_gl(ii, jj) - yC(i, j), z_gl(ii, jj) - zC(i, j)};
@@ -1250,50 +1274,19 @@ void Wing::aerodynamicMatrix()
                                 arma::vec::fixed<3> n_gl = arma::vec::fixed<3>({dy_gldx1(ii, jj)*dz_gldx2(ii, jj)-dz_gldx1(ii, jj)*dy_gldx2(ii, jj),
                                                                                 dz_gldx1(ii, jj)*dx_gldx2(ii, jj)-dx_gldx1(ii, jj)*dz_gldx2(ii, jj),
                                                                                 dx_gldx1(ii, jj)*dy_gldx2(ii, jj)-dy_gldx1(ii, jj)*dx_gldx2(ii, jj)})/sqrt_a(ii, jj);
-                                arma::mat::fixed<3, 2> J_red = {{dy_gldx2(ii, jj)*n_gl(2) - n_gl(1)*dz_gldx2(ii, jj),-(dy_gldx1(ii, jj)*n_gl(2) - n_gl(1)*dz_gldx1(ii, jj))},
-                                                                {-(dx_gldx2(ii, jj)*n_gl(2) - n_gl(0)*dz_gldx2(ii, jj)),dx_gldx1(ii, jj)*n_gl(2) - n_gl(0)*dz_gldx1(ii, jj)},
-                                                                {dx_gldx2(ii, jj)*n_gl(1) - n_gl(0)*dy_gldx2(ii, jj),-(dx_gldx1(ii, jj)*n_gl(1) - n_gl(0)*dy_gldx1(ii, jj))}};
-
-                                double  w2 = phi2->weightFunction(x2_gl(jj));
-                                double dw2 = phi2->weightFunctionDerivative(x2_gl(jj));
-
-                                double t2   = phi2->constant(); // First Polynomial (j)
-                                double t2p1 = phi2->linear(x2_gl(jj)); // Second Polynomial (j+1 -> jp1)
-
-                                double dt2   = phi2->constantDerivative();
-                                double dt2p1 = phi2->linearDerivative();
+                                arma::mat::fixed<3, 2> J_red = {{dy_gldx2(ii, jj)*n_gl(2) - n_gl(1)*dz_gldx2(ii, jj),n_gl(1)*dz_gldx1(ii, jj) - dy_gldx1(ii, jj)*n_gl(2)},
+                                                                {dz_gldx2(ii, jj)*n_gl(0) - n_gl(2)*dx_gldx2(ii, jj),n_gl(2)*dx_gldx1(ii, jj) - dz_gldx1(ii, jj)*n_gl(0)},
+                                                                {dx_gldx2(ii, jj)*n_gl(1) - n_gl(0)*dy_gldx2(ii, jj),n_gl(0)*dy_gldx1(ii, jj) - dx_gldx1(ii, jj)*n_gl(1)}};
                                 for (size_t q = 0; q < ny; q++) // Loop over Polynomial 2-direction
-                                {
-                                    double  psi2 = w2*t2;
-                                    double dpsi2 = w2*dt2 + dw2*t2;
-                                    double t1   = phi1->constant(); // First Polynomial (i)
-                                    double t1p1 = phi1->linear(x1_gl(ii)); // Second Polynomial (i+1 -> ip1)
-
-                                    double dt1   = phi1->constantDerivative();
-                                    double dt1p1 = phi1->linearDerivative();
                                     for (size_t p = 0; p < nx; p++) // Loop over Polynomial 1-direction
                                     {
-                                        double  psi1 = w1*t1;
-                                        double dpsi1 = w1*dt1 + dw1*t1;
-                                        arma::vec::fixed<2> dmudxi = {dpsi1*psi2, psi1*dpsi2};
+                                        arma::vec::fixed<2> dmudxi = {dpsi1(ii, p)*psi2(jj, q), psi1(ii, p)*dpsi2(jj, q)};
                                         arma::vec::fixed<3> gradmu = J_red*dmudxi;
                                         arma::vec::fixed<3> gamma_gl = cross(gradmu, n_gl);
                                         arma::vec q_mu = gl_x[ii].weight * gl_y[jj].weight * cross(gamma_gl, r)/r3;
                                         A(i+j*nx, p+q*nx) -= dot(q_mu, nC.row(i+j*nx));
-                                        std::swap(t1, t1p1);
-                                        phi1->next(p, x1_gl(ii), t1, t1p1);
-
-                                        std::swap(dt1, dt1p1);
-                                        phi1->nextDerivative(p, x1_gl(ii), t1, dt1, dt1p1);
                                     }
-                                    std::swap(t2, t2p1);
-                                    phi2->next(q, x2_gl(jj), t2, t2p1);
-
-                                    std::swap(dt2, dt2p1);
-                                    phi2->nextDerivative(q, x2_gl(jj), t2, dt2, dt2p1);
-                                }
                             }
-                        }
                 for (const Wake* w:wakes)
                     for (size_t c = 0; c < 4; c++)
                         if (chi[c] == w->chi)
