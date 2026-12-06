@@ -31,3 +31,4 @@ Verification/WingLinear.cpp
 Verification/WingNonlinear.cpp
 Verification/EllipticWing.cpp
 Verification/Verification
+Verification/WingLinear.py

@@ -33,8 +33,8 @@ class Wing
     arma::mat D2;
     double qdyn = 1; // Dynamic pressure
     double alpha = 0; // Pitch
-    static const size_t n_theta = 97;
-    static constexpr double delta = 0.5;
+    static const size_t n_theta = 10;
+    double delta = 0.5;
     arma::mat xC;
     arma::mat yC;
     arma::mat Tx;
@@ -83,6 +83,10 @@ public:
     void pitch(double _alpha)
     {
         alpha = arma::datum::pi/180*_alpha;
+    }
+    void polarDomain(double _delta)
+    {
+        delta = _delta;
     }
     // Define a symmetry
     void symmetry(Symmetry _sym)
@@ -145,6 +149,7 @@ private:
     void init();
     arma::mat calculateNormal();
     arma::vec externalContour(double, double, double, double, double, double, arma::vec);
+    std::pair<arma::mat, arma::mat> externalContour(double, double, double, double, double, double);
     void integralRightLinear(size_t, size_t, size_t, size_t, double);
     void integralLeftLinear(size_t, size_t, size_t, size_t, double);
     void integralUpperLinear(size_t, size_t, size_t, size_t, double);

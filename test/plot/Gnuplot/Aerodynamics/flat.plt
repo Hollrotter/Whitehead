@@ -22,7 +22,7 @@ set key tc rgb 'gray'
 set border lc rgb 'gray'
 
 set view map
-set pm3d interpolate 10,10 corners2color mean
+# set pm3d interpolate 10,10 corners2color mean
 
 splot '../../Data/Aerodynamics/flat_1' u 2:1:5 notitle with pm3d,\
       '../../Data/Aerodynamics/flat_0' u 2:1:5 notitle with pm3d

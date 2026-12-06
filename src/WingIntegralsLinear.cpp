@@ -28,11 +28,12 @@ void Wing::integralRightLinear(size_t i, size_t j, size_t n1, size_t n2, double 
         }
         default:
         {
+            double dx = (1 - xp)/2;
             for (size_t ii = 0; ii < n1; ii++)
             {
                 fastgl::QuadPair gl_x = fastgl::GLPair(n1, ii+1);
-                x1_gl(ii) = (1 - gl_x.x()) * (1 - xp)/2 + xp;
-                w1_gl(ii) = gl_x.weight*(1 - xp)/2;
+                x1_gl(ii) = (1 - gl_x.x()) * dx + xp;
+                w1_gl(ii) = gl_x.weight*dx;
             }
             dx1_gl = x1_gl;
             if (phi1->basis == Basis::T)
@@ -77,10 +78,6 @@ void Wing::integralRightLinear(size_t i, size_t j, size_t n1, size_t n2, double 
             std::tie(dx2_gl, dw2_gl) = convert<NMAX>(n2, GAUJACB2[n2]);
             break;
     }
-    // arma::vec  x2_gl = phi2->xg;
-    // arma::vec  w2_gl = phi2->wg;
-    // arma::vec dx2_gl = (phi2->basis == Basis::T) ? x2_gl : phi2->dxg;
-    // arma::vec dw2_gl = phi2->dwg;
 
     integralLinearEval(i, j, n1, n2, x1_gl, x2_gl, dx1_gl, dx2_gl, w1_gl, w2_gl, dw1_gl, dw2_gl);
 }
@@ -113,11 +110,12 @@ void Wing::integralLeftLinear(size_t i, size_t j, size_t n1, size_t n2, double x
         }
         default:
         {
+            double dx = (xm + 1)/2;
             for (size_t ii = 0; ii < n1; ii++)
             {
                 fastgl::QuadPair gl_x = fastgl::GLPair(n1, ii+1);
-                x1_gl(ii) = (1 - gl_x.x()) * (xm + 1)/2 - 1;
-                w1_gl(ii) = gl_x.weight*(xm + 1)/2;
+                x1_gl(ii) = (1 - gl_x.x()) * dx - 1;
+                w1_gl(ii) = gl_x.weight*dx;
             }
             dx1_gl = x1_gl;
             if (phi1->basis == Basis::T)
@@ -162,10 +160,6 @@ void Wing::integralLeftLinear(size_t i, size_t j, size_t n1, size_t n2, double x
             std::tie(dx2_gl, dw2_gl) = convert<NMAX>(n2, GAUJACB2[n2]);
             break;
     }
-    // arma::vec  x2_gl = phi2->xg;
-    // arma::vec  w2_gl = phi2->wg;
-    // arma::vec dx2_gl = (phi2->basis == Basis::T) ? x2_gl : phi2->dxg;
-    // arma::vec dw2_gl = phi2->dwg;
 
     integralLinearEval(i, j, n1, n2, x1_gl, x2_gl, dx1_gl, dx2_gl, w1_gl, w2_gl, dw1_gl, dw2_gl);
 }
@@ -203,10 +197,7 @@ void Wing::integralUpperLinear(size_t i, size_t j, size_t n1, size_t n2, double 
             std::tie(dx1_gl, dw1_gl) = convert<NMAX>(n1, GAUJACB2[n1]);
             break;
     }
-    // arma::vec  x1_gl = phi1->xg;
-    // arma::vec  w1_gl = phi1->wg;
-    // arma::vec dx1_gl = (phi1->basis == Basis::T) ? x1_gl : phi1->dxg;
-    // arma::vec dw1_gl = phi1->dwg;
+
     arma::vec x2_gl(n2, arma::fill::none), dx2_gl(n2, arma::fill::none);
     arma::vec w2_gl(n2, arma::fill::none), dw2_gl(n2, arma::fill::none);
     switch (phi2->basis)
@@ -233,11 +224,12 @@ void Wing::integralUpperLinear(size_t i, size_t j, size_t n1, size_t n2, double 
         }
         default:
         {
+            double dy = (1 - yp)/2;
             for (size_t jj = 0; jj < n2; jj++)
             {
                 fastgl::QuadPair gl_y = fastgl::GLPair(n2, jj+1);
-                x2_gl(jj) = (1 - gl_y.x()) * (1 - yp)/2 + yp;
-                w2_gl(jj) = gl_y.weight*(1 - yp)/2;
+                x2_gl(jj) = (1 - gl_y.x()) * dy + yp;
+                w2_gl(jj) = gl_y.weight*dy;
             }
             dx2_gl = x2_gl;
             if (phi2->basis == Basis::T)
@@ -288,10 +280,7 @@ void Wing::integralLowerLinear(size_t i, size_t j, size_t n1, size_t n2, double 
             std::tie(dx1_gl, dw1_gl) = convert<NMAX>(n1, GAUJACB2[n1]);
             break;
     }
-    // arma::vec  x1_gl = phi1->xg;
-    // arma::vec  w1_gl = phi1->wg;
-    // arma::vec dx1_gl = (phi1->basis == Basis::T) ? x1_gl : phi1->dxg;
-    // arma::vec dw1_gl = phi1->dwg;
+
     arma::vec x2_gl(n2, arma::fill::none), dx2_gl(n2, arma::fill::none);
     arma::vec w2_gl(n2, arma::fill::none), dw2_gl(n2, arma::fill::none);
     switch (phi2->basis)
@@ -318,11 +307,12 @@ void Wing::integralLowerLinear(size_t i, size_t j, size_t n1, size_t n2, double 
         }
         default:
         {
+            double dy = (ym + 1)/2;
             for (size_t jj = 0; jj < n2; jj++)
             {
                 fastgl::QuadPair gl_y = fastgl::GLPair(n2, jj+1);
-                x2_gl(jj) = (1 - gl_y.x()) * (ym + 1)/2 - 1;
-                w2_gl(jj) = gl_y.weight*(ym + 1)/2;
+                x2_gl(jj) = (1 - gl_y.x()) * dy - 1;
+                w2_gl(jj) = gl_y.weight*dy;
             }
             dx2_gl = x2_gl;
             if (phi2->basis == Basis::T)
@@ -370,11 +360,12 @@ void Wing::integralLowerRightLinear(size_t i, size_t j, size_t n1, size_t n2, do
         }
         default:
         {
+            double dx = (1 - xp)/2;
             for (size_t ii = 0; ii < n1; ii++)
             {
                 fastgl::QuadPair gl_x = fastgl::GLPair(n1, ii+1);
-                x1_gl(ii) = (1 - gl_x.x()) * (1 - xp)/2 + xp;
-                w1_gl(ii) = gl_x.weight*(1 - xp)/2;
+                x1_gl(ii) = (1 - gl_x.x()) * dx + xp;
+                w1_gl(ii) = gl_x.weight*dx;
             }
             dx1_gl = x1_gl;
             if (phi1->basis == Basis::T)
@@ -412,11 +403,12 @@ void Wing::integralLowerRightLinear(size_t i, size_t j, size_t n1, size_t n2, do
         }
         default:
         {
+            double dy = (yp + 1)/2;
             for (size_t jj = 0; jj < n2; jj++)
             {
                 fastgl::QuadPair gl_y = fastgl::GLPair(n2, jj+1);
-                x2_gl(jj) = (1 - gl_y.x()) * (yp + 1)/2 - 1;
-                w2_gl(jj) = gl_y.weight*(yp + 1)/2;
+                x2_gl(jj) = (1 - gl_y.x()) * dy - 1;
+                w2_gl(jj) = gl_y.weight*dy;
             }
             dx2_gl = x2_gl;
             if (phi2->basis == Basis::T)
@@ -464,11 +456,12 @@ void Wing::integralLowerLeftLinear(size_t i, size_t j, size_t n1, size_t n2, dou
         }
         default:
         {
+            double dx = (xp + 1)/2;
             for (size_t ii = 0; ii < n1; ii++)
             {
                 fastgl::QuadPair gl_x = fastgl::GLPair(n1, ii+1);
-                x1_gl(ii) = (1 - gl_x.x()) * (xp + 1)/2 - 1;
-                w1_gl(ii) = gl_x.weight*(xp + 1)/2;
+                x1_gl(ii) = (1 - gl_x.x()) * dx - 1;
+                w1_gl(ii) = gl_x.weight*dx;
             }
             dx1_gl = x1_gl;
             if (phi1->basis == Basis::T)
@@ -506,11 +499,12 @@ void Wing::integralLowerLeftLinear(size_t i, size_t j, size_t n1, size_t n2, dou
         }
         default:
         {
+            double dy = (ym + 1)/2;
             for (size_t jj = 0; jj < n2; jj++)
             {
                 fastgl::QuadPair gl_y = fastgl::GLPair(n2, jj+1);
-                x2_gl(jj) = (1 - gl_y.x()) * (ym + 1)/2 - 1;
-                w2_gl(jj) = gl_y.weight*(ym + 1)/2;
+                x2_gl(jj) = (1 - gl_y.x()) * dy - 1;
+                w2_gl(jj) = gl_y.weight*dy;
             }
             dx2_gl = x2_gl;
             if (phi2->basis == Basis::T)
@@ -558,11 +552,12 @@ void Wing::integralUpperRightLinear(size_t i, size_t j, size_t n1, size_t n2, do
         }
         default:
         {
+            double dx = (1 - xm)/2;
             for (size_t ii = 0; ii < n1; ii++)
             {
                 fastgl::QuadPair gl_x = fastgl::GLPair(n1, ii+1);
-                x1_gl(ii) = (1 - gl_x.x()) * (1 - xm)/2 + xm;
-                w1_gl(ii) = gl_x.weight*(1 - xm)/2;
+                x1_gl(ii) = (1 - gl_x.x()) * dx + xm;
+                w1_gl(ii) = gl_x.weight*dx;
             }
             dx1_gl = x1_gl;
             if (phi1->basis == Basis::T)
@@ -600,11 +595,12 @@ void Wing::integralUpperRightLinear(size_t i, size_t j, size_t n1, size_t n2, do
         }
         default:
         {
+            double dy = (1 - yp)/2;
             for (size_t jj = 0; jj < n2; jj++)
             {
                 fastgl::QuadPair gl_y = fastgl::GLPair(n2, jj+1);
-                x2_gl(jj) = (1 - gl_y.x()) * (1 - yp)/2 + yp;
-                w2_gl(jj) = gl_y.weight*(1 - yp)/2;
+                x2_gl(jj) = (1 - gl_y.x()) * dy + yp;
+                w2_gl(jj) = gl_y.weight*dy;
             }
             dx2_gl = x2_gl;
             if (phi2->basis == Basis::T)
@@ -636,8 +632,8 @@ void Wing::integralUpperLeftLinear(size_t i, size_t j, size_t n1, size_t n2, dou
             auto [dx1, dw1] = convert<NMAX>(n1, GAUJACB2[n1]);
             x1_gl  = ((xm+1)* x1 + xm-1)/2;
             dx1_gl = ((xm+1)*dx1 + xm-1)/2;
-            w1_gl  = pow((xm + 1)/2, 1.5)* w1%sqrt(1-x1_gl);
-            dw1_gl = pow((xm + 1)/2, 0.5)*dw1/sqrt(1-x1_gl);
+            w1_gl  = pow((xm+1)/2, 1.5)* w1%sqrt(1-x1_gl);
+            dw1_gl = pow((xm+1)/2, 0.5)*dw1/sqrt(1-x1_gl);
             break;
         }
         case Basis::PB:
@@ -652,11 +648,12 @@ void Wing::integralUpperLeftLinear(size_t i, size_t j, size_t n1, size_t n2, dou
         }
         default:
         {
+            double dx = (xm + 1)/2;
             for (size_t ii = 0; ii < n1; ii++)
             {
                 fastgl::QuadPair gl_x = fastgl::GLPair(n1, ii+1);
-                x1_gl(ii) = (1 - gl_x.x()) * (xm + 1)/2 - 1;
-                w1_gl(ii) = gl_x.weight*(xm + 1)/2;
+                x1_gl(ii) = (1 - gl_x.x()) * dx - 1;
+                w1_gl(ii) = gl_x.weight*dx;
             }
             dx1_gl = x1_gl;
             if (phi1->basis == Basis::T)
@@ -694,11 +691,12 @@ void Wing::integralUpperLeftLinear(size_t i, size_t j, size_t n1, size_t n2, dou
         }
         default:
         {
+            double dy = (1 - ym)/2;
             for (size_t jj = 0; jj < n2; jj++)
             {
                 fastgl::QuadPair gl_y = fastgl::GLPair(n2, jj+1);
-                x2_gl(jj) = (1 - gl_y.x()) * (1 - ym)/2 + ym;
-                w2_gl(jj) = gl_y.weight*(1 - ym)/2;
+                x2_gl(jj) = (1 - gl_y.x()) * dy + ym;
+                w2_gl(jj) = gl_y.weight*dy;
             }
             dx2_gl = x2_gl;
             if (phi2->basis == Basis::T)

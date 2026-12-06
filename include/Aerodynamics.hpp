@@ -28,6 +28,10 @@ public:
     {
         std::for_each(wings.begin(), wings.end(), [&](auto& w) { w->pitch(_alpha); } );
     }
+    void polarDomain(double _delta)
+    {
+        std::for_each(wings.begin(), wings.end(), [&](auto& w) { w->polarDomain(_delta); } );
+    }
     // Define a symmetry
     void symmetry(Symmetry _sym)
     {

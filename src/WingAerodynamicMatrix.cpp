@@ -2,8 +2,8 @@
 
 arma::vec Wing::externalContour(double x_min, double x_max, double y_min, double y_max, double eta_1, double eta_2, arma::vec theta)
 {
-    arma::vec rho(theta.size(), arma::fill::none);
-    for (size_t n = 0; n < theta.size(); n++)
+    arma::vec rho(n_theta, arma::fill::none);
+    for (size_t n = 0; n < n_theta; n++)
         if ((-arma::datum::pi < theta(n) && theta(n) <=-arma::datum::pi/2) || (arma::datum::pi < theta(n) && theta(n) <= 3*arma::datum::pi/2))
             rho(n) = std::min(fabs((x_min-eta_1)/cos(theta(n))), fabs((y_min-eta_2)/sin(theta(n))));
         else if ((-arma::datum::pi/2 < theta(n) && theta(n) <= 0) || (3*arma::datum::pi/2 < theta(n) && theta(n) <= 2*arma::datum::pi))
@@ -15,26 +15,40 @@ arma::vec Wing::externalContour(double x_min, double x_max, double y_min, double
     return rho;
 }
 
+std::pair<arma::mat, arma::mat> Wing::externalContour(double x_min, double x_max, double y_min, double y_max, double eta_1, double eta_2)
+{
+    arma::mat theta(n_theta, 4, arma::fill::zeros);
+    arma::mat   rho(n_theta, 4, arma::fill::zeros);
+
+    double theta_1 = atan((y_max-eta_2)/(x_max-eta_1));
+    double theta_2 = atan((eta_1-x_min)/(y_max-eta_2)) + 0.5*arma::datum::pi;
+    double theta_3 = atan((eta_2-y_min)/(eta_1-x_min)) +     arma::datum::pi;
+    double theta_4 = atan((x_max-eta_1)/(eta_2-y_min)) + 1.5*arma::datum::pi;
+
+    for (size_t n = 0; n < n_theta; n++)
+    {
+        fastgl::QuadPair gl = fastgl::GLPair(n_theta, n+1);
+
+        theta(n, 0) = (1 - gl.x()) * (theta_1 - theta_4+arma::datum::tau)/2 + theta_4-arma::datum::tau;
+        theta(n, 1) = (1 - gl.x()) * (theta_2 - theta_1)/2 + theta_1;
+        theta(n, 2) = (1 - gl.x()) * (theta_3 - theta_2)/2 + theta_2;
+        theta(n, 3) = (1 - gl.x()) * (theta_4 - theta_3)/2 + theta_3;
+
+        rho(n, 0) = (x_max - eta_1)/cos(theta(n, 0));
+        rho(n, 1) = (y_max - eta_2)/cos(theta(n, 1)-0.5*arma::datum::pi);
+        rho(n, 2) = (eta_1 - x_min)/cos(theta(n, 2)-    arma::datum::pi);
+        rho(n, 3) = (eta_2 - y_min)/cos(theta(n, 3)-1.5*arma::datum::pi);
+    }
+
+    return {theta, rho};
+}
+
 /**
  * @brief 
  * 
  */
 void Wing::aerodynamicMatrix()
 {
-    arma::vec theta = arma::linspace(0, arma::datum::tau, n_theta);
-    double dtheta = theta(1) - theta(0);
-    arma::mat cT(n_theta, std::max({nx, ny, phi1->m, phi2->m})+1, arma::fill::none);
-    arma::mat sT(n_theta, std::max({nx, ny, phi1->m, phi2->m})+1, arma::fill::none);
-    cT.col(0).fill(1);
-    sT.col(0).fill(1);
-    cT.col(1) = cos(theta);
-    sT.col(1) = sin(theta);
-    for (size_t i = 2; i < cT.n_cols; i++)
-    {
-        cT.col(i) = cT.col(i-1)%cT.col(1);
-        sT.col(i) = sT.col(i-1)%sT.col(1);
-    }
-
     auto [J11, J12, J21, J22] = Lagrange::TransfiniteQuadMetrics(xi_1, xi_2, chi);
     arma::mat dJ11dxi_1 = D1*J11;
     arma::mat dJ11dxi_2 = J11*D2.t();
@@ -54,10 +68,8 @@ void Wing::aerodynamicMatrix()
     if (phi2->basis == Basis::T || phi2->basis == Basis::PB)
         j_max = ny-1;
 
-    arma::vec x_left (nx, arma::fill::none);
-    arma::vec x_right(nx, arma::fill::none);
-    arma::vec y_lower(ny, arma::fill::none);
-    arma::vec y_upper(ny, arma::fill::none);
+    arma::vec x_left (nx, arma::fill::none), x_right(nx, arma::fill::none);
+    arma::vec y_lower(ny, arma::fill::none), y_upper(ny, arma::fill::none);
 
     #pragma omp parallel for
     for (size_t i = i_min; i < i_max; i++)
@@ -118,104 +130,115 @@ void Wing::aerodynamicMatrix()
                     arma::vec::fixed<2> d2Xdxi_1dxi_2 = {dJ11dxi_2(i, j), dJ22dxi_1(i, j)};
                     arma::vec::fixed<2> d2Xdxi_22     = {dJ12dxi_2(i, j), dJ22dxi_2(i, j)};
 
-                    arma::vec rho_tilde = externalContour(x_left(i), x_right(i), y_lower(j), y_upper(j), xi_1(i), xi_2(j), theta);
-
+                    auto [theta, rho_tilde] = externalContour(x_left(i), x_right(i), y_lower(j), y_upper(j), xi_1(i), xi_2(j));
+                    arma::cube cT(n_theta, 4, std::max({nx, ny, phi1->m, phi2->m})+1, arma::fill::none);
+                    arma::cube sT(n_theta, 4, std::max({nx, ny, phi1->m, phi2->m})+1, arma::fill::none);
+                    cT.slice(0).fill(1);
+                    sT.slice(0).fill(1);
+                    cT.slice(1) = cos(theta);
+                    sT.slice(1) = sin(theta);
+                    for (size_t ii = 2; ii < cT.n_slices; ii++)
+                    {
+                        cT.slice(ii) = cT.slice(ii-1)%cT.slice(1);
+                        sT.slice(ii) = sT.slice(ii-1)%sT.slice(1);
+                    }
                     size_t k = i+j*nx;
                     for (size_t q = 0; q < ny; q++) // Loop over Polynomial 2-direction
                         for (size_t p = 0; p < nx; p++) // Loop over Polynomial 1-direction
-                        {
-                            arma::mat dmudxi_1(n_theta, p+q+phi1->m+phi2->m+1), dmudxi_2(n_theta, p+q+phi1->m+phi2->m+1);
-                            arma::mat F1(n_theta, p+1, arma::fill::none), F3(n_theta, p, arma::fill::none);
-                            arma::mat F2(n_theta, q+1, arma::fill::none), F4(n_theta, q, arma::fill::none);
-                            arma::mat Fc1(n_theta, phi1->m+1, arma::fill::none), Fc2(n_theta, phi2->m+1, arma::fill::none);
-                            arma::mat Fd1(n_theta, phi1->m+1, arma::fill::none), Fd2(n_theta, phi2->m+1, arma::fill::none);
-                            for (size_t s = 0; s < p; s++)
+                            for (size_t quarter = 0; quarter < 4; quarter++)
                             {
-                                F1.col(s) =  f1(p)(i, s) * cT.col(s);
-                                F3.col(s) = df1(p)(i, s) * cT.col(s);
-                            }
-                            F1.col(p) =  f1(p)(i, p) * cT.col(p);
-                            for (size_t t = 0; t < q; t++)
-                            {
-                                F2.col(t) =  f2(q)(j, t) * sT.col(t);
-                                F4.col(t) = df2(q)(j, t) * sT.col(t);
-                            }
-                            F2.col(q) = f2(q)(j, q) * sT.col(q);
-                            for (size_t k1 = 0; k1 <= phi1->m; k1++)
-                            {
-                                Fc1.col(k1) = c1(i, k1) * cT.col(k1);
-                                Fd1.col(k1) = d1(i, k1) * cT.col(k1);
-                            }
-                            for (size_t k2 = 0; k2 <= phi2->m; k2++)
-                            {
-                                Fc2.col(k2) = c2(j, k2) * sT.col(k2);
-                                Fd2.col(k2) = d2(j, k2) * sT.col(k2);
-                            }
-                            for (size_t s = 0; s <= p; s++)
-                                for (size_t t = 0; t <= q; t++)
+                                arma::mat dmudxi_1(n_theta, p+q+phi1->m+phi2->m+1), dmudxi_2(n_theta, p+q+phi1->m+phi2->m+1);
+                                arma::mat F1(n_theta, p+1, arma::fill::none), F3(n_theta, p, arma::fill::none);
+                                arma::mat F2(n_theta, q+1, arma::fill::none), F4(n_theta, q, arma::fill::none);
+                                arma::mat Fc1(n_theta, phi1->m+1, arma::fill::none), Fc2(n_theta, phi2->m+1, arma::fill::none);
+                                arma::mat Fd1(n_theta, phi1->m+1, arma::fill::none), Fd2(n_theta, phi2->m+1, arma::fill::none);
+                                for (size_t s = 0; s < p; s++)
                                 {
-                                    arma::vec F12 = F1.col(s) % F2.col(t);
-                                    for (size_t k2 = 0; k2 <= phi2->m; k2++)
+                                    F1.col(s) =  f1(p)(i, s) * cT.slice(s).col(quarter);
+                                    F3.col(s) = df1(p)(i, s) * cT.slice(s).col(quarter);
+                                }
+                                F1.col(p) = f1(p)(i, p) * cT.slice(p).col(quarter);
+                                for (size_t t = 0; t < q; t++)
+                                {
+                                    F2.col(t) =  f2(q)(j, t) * sT.slice(t).col(quarter);
+                                    F4.col(t) = df2(q)(j, t) * sT.slice(t).col(quarter);
+                                }
+                                F2.col(q) = f2(q)(j, q) * sT.slice(q).col(quarter);
+                                for (size_t k1 = 0; k1 <= phi1->m; k1++)
+                                {
+                                    Fc1.col(k1) = c1(i, k1) * cT.slice(k1).col(quarter);
+                                    Fd1.col(k1) = d1(i, k1) * cT.slice(k1).col(quarter);
+                                }
+                                for (size_t k2 = 0; k2 <= phi2->m; k2++)
+                                {
+                                    Fc2.col(k2) = c2(j, k2) * sT.slice(k2).col(quarter);
+                                    Fd2.col(k2) = d2(j, k2) * sT.slice(k2).col(quarter);
+                                }
+                                for (size_t s = 0; s <= p; s++)
+                                    for (size_t t = 0; t <= q; t++)
                                     {
-                                        arma::vec Fc12 = Fc2.col(k2) % F12;
-                                        arma::vec Fd12 = Fd2.col(k2) % F12;
+                                        arma::vec F12 = F1.col(s) % F2.col(t);
+                                        for (size_t k2 = 0; k2 <= phi2->m; k2++)
+                                        {
+                                            arma::vec Fc12 = Fc2.col(k2) % F12;
+                                            arma::vec Fd12 = Fd2.col(k2) % F12;
+                                            for (size_t k1 = 0; k1 <= phi1->m; k1++)
+                                            {
+                                                dmudxi_1.col(s+t+k1+k2) += Fd1.col(k1) % Fc12;
+                                                dmudxi_2.col(s+t+k1+k2) += Fc1.col(k1) % Fd12;
+                                            }
+                                        }
+                                    }
+
+                                if (p > 0 || q > 0)
+                                    for (size_t k2 = 0; k2 <= phi2->m; k2++)
                                         for (size_t k1 = 0; k1 <= phi1->m; k1++)
                                         {
-                                            dmudxi_1.col(s+t+k1+k2) += Fd1.col(k1) % Fc12;
-                                            dmudxi_2.col(s+t+k1+k2) += Fc1.col(k1) % Fd12;
+                                            arma::vec F12 = Fc1.col(k1) % Fc2.col(k2);
+                                            for (size_t s = 0; s < p; s++)
+                                            {
+                                                arma::vec F123 = F3.col(s) % F12;
+                                                for (size_t t = 0; t <= q; t++)
+                                                    dmudxi_1.col(s+t+k1+k2) += F2.col(t) % F123;
+                                            }
+                                            for (size_t t = 0; t < q; t++)
+                                            {
+                                                arma::vec F124 = F4.col(t) % F12;
+                                                for (size_t s = 0; s <= p; s++)
+                                                    dmudxi_2.col(s+t+k1+k2) += F1.col(s) % F124;
+                                            }
                                         }
-                                    }
-                                }
-
-                            if (p > 0 || q > 0)
-                                for (size_t k2 = 0; k2 <= phi2->m; k2++)
-                                    for (size_t k1 = 0; k1 <= phi1->m; k1++)
-                                    {
-                                        arma::vec F12 = Fc1.col(k1) % Fc2.col(k2);
-                                        for (size_t s = 0; s < p; s++)
-                                        {
-                                            arma::vec F123 = F3.col(s) % F12;
-                                            for (size_t t = 0; t <= q; t++)
-                                                dmudxi_1.col(s+t+k1+k2) += F2.col(t) % F123;
-                                        }
-                                        for (size_t t = 0; t < q; t++)
-                                        {
-                                            arma::vec F124 = F4.col(t) % F12;
-                                            for (size_t s = 0; s <= p; s++)
-                                                dmudxi_2.col(s+t+k1+k2) += F1.col(s) % F124;
-                                        }
-                                    }
-                            arma::mat gammax = J11(i, j)*dmudxi_2 - J12(i, j)*dmudxi_1;
-                            arma::mat gammay = J21(i, j)*dmudxi_2 - J22(i, j)*dmudxi_1;
-                            for (size_t n = 0; n < n_theta-1; n++)
-                            {
-                                arma::vec::fixed<2> A_t = dXdxi_1*cT(n, 1) + dXdxi_2*sT(n, 1);
-                                arma::vec::fixed<2> B_t = d2Xdxi_12*cT(n, 2)/2 + d2Xdxi_1dxi_2*cT(n, 1)*sT(n, 1) + d2Xdxi_22*sT(n, 2)/2;
-                                double C_t = dot(A_t, B_t);
-                                double A_abs = norm(A_t);
-                                double A3 = pow(A_abs, 3);
-                                double A5 = pow(A_abs, 5);
-                                arma::vec::fixed<2> C1 = A_t/A3;
-                                arma::vec::fixed<2> C2 = B_t/A3 - 3*A_t*C_t/A5;
-                                arma::vec::fixed<2> C3 =-3*B_t*C_t/A5;
-                                double F_1 = gammax(n, 0)*C1(1) - gammay(n, 0)*C1(0);
-                                double F_2 = gammax(n, 0)*C2(1) - gammay(n, 0)*C2(0);
-                                double F_3 = gammax(n, 0)*C3(1) - gammay(n, 0)*C3(0);
-                                A(k, p+q*nx) += F_1*log(rho_tilde(n)*A_abs);
-                                A(k, p+q*nx) += F_2*rho_tilde(n);
-                                A(k, p+q*nx) += F_3*pow(rho_tilde(n), 2)/2;
-                                for (size_t ii = 1; ii < dmudxi_1.n_cols; ii++)
+                                arma::mat gammax = J11(i, j)*dmudxi_2 - J12(i, j)*dmudxi_1;
+                                arma::mat gammay = J21(i, j)*dmudxi_2 - J22(i, j)*dmudxi_1;
+                                for (size_t n = 0; n < n_theta; n++)
                                 {
-                                    F_1 = gammax(n, ii)*C1(1) - gammay(n, ii)*C1(0);
-                                    F_2 = gammax(n, ii)*C2(1) - gammay(n, ii)*C2(0);
-                                    F_3 = gammax(n, ii)*C3(1) - gammay(n, ii)*C3(0);
-                                    A(k, p+q*nx) += F_1*pow(rho_tilde(n), ii)/ii;
-                                    A(k, p+q*nx) += F_2*pow(rho_tilde(n), ii+1)/(ii+1);
-                                    A(k, p+q*nx) += F_3*pow(rho_tilde(n), ii+2)/(ii+2);
+                                    fastgl::QuadPair gl = fastgl::GLPair(n_theta, n+1);
+                                    arma::vec::fixed<2> A_t = dXdxi_1*cT(n, quarter, 1) + dXdxi_2*sT(n, quarter, 1);
+                                    arma::vec::fixed<2> B_t = d2Xdxi_12*cT(n, quarter, 2)/2 + d2Xdxi_1dxi_2*cT(n, quarter, 1)*sT(n, quarter, 1) + d2Xdxi_22*sT(n, quarter, 2)/2;
+                                    double C_t = dot(A_t, B_t);
+                                    double A_abs = norm(A_t);
+                                    double A3 = pow(A_abs, 3);
+                                    double A5 = pow(A_abs, 5);
+                                    arma::vec::fixed<2> C1 = A_t/A3;
+                                    arma::vec::fixed<2> C2 = B_t/A3 - 3*A_t*C_t/A5;
+                                    arma::vec::fixed<2> C3 =-3*B_t*C_t/A5;
+                                    double F_1 = gammax(n, 0)*C1(1) - gammay(n, 0)*C1(0);
+                                    double F_2 = gammax(n, 0)*C2(1) - gammay(n, 0)*C2(0);
+                                    double F_3 = gammax(n, 0)*C3(1) - gammay(n, 0)*C3(0);
+                                    A(k, p+q*nx) += gl.weight*F_1*log(rho_tilde(n, quarter)*A_abs);
+                                    A(k, p+q*nx) += gl.weight*F_2*rho_tilde(n, quarter);
+                                    A(k, p+q*nx) += gl.weight*F_3*pow(rho_tilde(n, quarter), 2)/2;
+                                    for (size_t ii = 1; ii < dmudxi_1.n_cols; ii++)
+                                    {
+                                        F_1 = gammax(n, ii)*C1(1) - gammay(n, ii)*C1(0);
+                                        F_2 = gammax(n, ii)*C2(1) - gammay(n, ii)*C2(0);
+                                        F_3 = gammax(n, ii)*C3(1) - gammay(n, ii)*C3(0);
+                                        A(k, p+q*nx) += gl.weight*F_1*pow(rho_tilde(n, quarter), ii)/ii;
+                                        A(k, p+q*nx) += gl.weight*F_2*pow(rho_tilde(n, quarter), ii+1)/(ii+1);
+                                        A(k, p+q*nx) += gl.weight*F_3*pow(rho_tilde(n, quarter), ii+2)/(ii+2);
+                                    }
                                 }
                             }
-                            A(k, p+q*nx) *= dtheta;
-                        }
                     size_t c = 1;
                     if (x_left(i) == -1. && x_right(i) < 1. && y_lower(j) == -1. && y_upper(j) == 1.)
                         integralRightLinear(i, j, c*std::ceil((1-x_right(i))/2*nx), c*ny, x_right(i));
@@ -303,38 +326,38 @@ void Wing::aerodynamicMatrix()
                             arma::vec yw = T1_gauss * y.col(0);
                             for (size_t ii = 0; ii < nx; ii++)
                             {
-                                double  w1 = phi1->weightFunction(x1_gl_w(ii));
-                                double dw1 = phi1->weightFunctionDerivative(x1_gl_w(ii));
-                                double t1    = phi1->constant();
-                                double t1p1  = phi1->linear(x1_gl_w(ii));
-                                double dt1   = phi1->constantDerivative();
-                                double dt1p1 = phi1->linearDerivative();
+                                double  w1_w   = phi1->weightFunction(x1_gl_w(ii));
+                                double dw1_w   = phi1->weightFunctionDerivative(x1_gl_w(ii));
+                                double t1_w    = phi1->constant();
+                                double t1p1_w  = phi1->linear(x1_gl_w(ii));
+                                double dt1_w   = phi1->constantDerivative();
+                                double dt1p1_w = phi1->linearDerivative();
                                 for (size_t p = 0; p < nx; p++)
                                 {
-                                    double dpsi1 = w1*dt1 + dw1*t1;
+                                    double dpsi1_w = w1_w*dt1_w + dw1_w*t1_w;
                                     for (size_t jj = 0; jj < ny; jj++)
                                     {
-                                        double w2 = phi2->weightFunction(-1);
+                                        double w2_w = phi2->weightFunction(-1);
                                         double xW = xw(ii) + (1 - x2_gl_w(jj))/(1 + x2_gl_w(jj))/2;
                                         for (size_t q = 0; q < ny; q++)
                                         {
-                                            double t2 = phi2->left(q);
-                                            double psi2 = w2*t2;
+                                            double t2_w = phi2->left(q);
+                                            double psi2_w = w2_w*t2_w;
                                             for (size_t j = j_min; j < j_max; j++)
                                                 for (size_t i = i_min; i < i_max; i++)
                                                 {
                                                     size_t k = i + j*nx;
                                                     arma::vec::fixed<2> r = {xW - xC(i, j), yw(ii) - yC(i, j)};
                                                     double r3 = pow(norm(r), 3);
-                                                    A(k, p+q*nx) += gl_x_w[ii].weight*gl_y_w[jj].weight*dpsi1*psi2*r(1)/pow(1 + x2_gl_w(jj), 2)/r3; 
+                                                    A(k, p+q*nx) += gl_x_w[ii].weight*gl_y_w[jj].weight*dpsi1_w*psi2_w*r(1)/pow(1 + x2_gl_w(jj), 2)/r3; 
                                                 }
                                         }
                                     }
-                                    std::swap(t1, t1p1);
-                                    phi1->next(p, x1_gl_w(ii), t1, t1p1);
+                                    std::swap(t1_w, t1p1_w);
+                                    phi1->next(p, x1_gl_w(ii), t1_w, t1p1_w);
 
-                                    std::swap(dt1, dt1p1);
-                                    phi1->nextDerivative(p, x1_gl_w(ii), t1, dt1, dt1p1);
+                                    std::swap(dt1_w, dt1p1_w);
+                                    phi1->nextDerivative(p, x1_gl_w(ii), t1_w, dt1_w, dt1p1_w);
                                 }
                             }
                         }
@@ -344,38 +367,38 @@ void Wing::aerodynamicMatrix()
                             arma::vec yw = T2_gauss * y.row(nx-1).t();
                             for (size_t jj = 0; jj < ny; jj++)
                             {
-                                double  w2 = phi2->weightFunction(x2_gl_w(jj));
-                                double dw2 = phi2->weightFunctionDerivative(x2_gl_w(jj));
-                                double t2    = phi2->constant();
-                                double t2p1  = phi2->linear(x2_gl_w(jj));
-                                double dt2   = phi2->constantDerivative();
-                                double dt2p1 = phi2->linearDerivative();
+                                double  w2_w   = phi2->weightFunction(x2_gl_w(jj));
+                                double dw2_w   = phi2->weightFunctionDerivative(x2_gl_w(jj));
+                                double t2_w    = phi2->constant();
+                                double t2p1_w  = phi2->linear(x2_gl_w(jj));
+                                double dt2_w   = phi2->constantDerivative();
+                                double dt2p1_w = phi2->linearDerivative();
                                 for (size_t q = 0; q < ny; q++)
                                 {
-                                    double dpsi2 = w2*dt2 + dw2*t2;
+                                    double dpsi2_w = w2_w*dt2_w + dw2_w*t2_w;
                                     for (size_t ii = 0; ii < nx; ii++)
                                     {
-                                        double w1 = phi1->weightFunction(1);
+                                        double w1_w = phi1->weightFunction(1);
                                         double xW = xw(jj) + (1 + x1_gl_w(ii))/(1 - x1_gl_w(ii))/2;
                                         for (size_t p = 0; p < nx; p++)
                                         {
-                                            double t1 = phi1->right(p);
-                                            double psi1 = w1*t1;
+                                            double t1_w = phi1->right(p);
+                                            double psi1_w = w1_w*t1_w;
                                             for (size_t j = j_min; j < j_max; j++)
                                                 for (size_t i = i_min; i < i_max; i++)
                                                 {
                                                     size_t k = i + j*nx;
                                                     arma::vec::fixed<2> r = {xW - xC(i, j), yw(jj) - yC(i, j)};
                                                     double r3 = pow(norm(r), 3);
-                                                    A(k, p+q*nx) += gl_x_w[ii].weight*gl_y_w[jj].weight*psi1*dpsi2*r(1)/pow(1 - x1_gl_w(ii), 2)/r3;
+                                                    A(k, p+q*nx) += gl_x_w[ii].weight*gl_y_w[jj].weight*psi1_w*dpsi2_w*r(1)/pow(1 - x1_gl_w(ii), 2)/r3;
                                                 }
                                         }
                                     }
-                                    std::swap(t2, t2p1);
-                                    phi2->next(q, x2_gl_w(jj), t2, t2p1);
+                                    std::swap(t2_w, t2p1_w);
+                                    phi2->next(q, x2_gl_w(jj), t2_w, t2p1_w);
 
-                                    std::swap(dt2, dt2p1);
-                                    phi2->nextDerivative(q, x2_gl_w(jj), t2, dt2, dt2p1);
+                                    std::swap(dt2_w, dt2p1_w);
+                                    phi2->nextDerivative(q, x2_gl_w(jj), t2_w, dt2_w, dt2p1_w);
                                 }
                             }
                         }
@@ -385,38 +408,38 @@ void Wing::aerodynamicMatrix()
                             arma::vec yw = T1_gauss * y.col(ny-1);
                             for (size_t ii = 0; ii < nx; ii++)
                             {
-                                double  w1 = phi1->weightFunction(x1_gl_w(ii));
-                                double dw1 = phi1->weightFunctionDerivative(x1_gl_w(ii));
-                                double t1    = phi1->constant();
-                                double t1p1  = phi1->linear(x1_gl_w(ii));
-                                double dt1   = phi1->constantDerivative();
-                                double dt1p1 = phi1->linearDerivative();
+                                double  w1_w   = phi1->weightFunction(x1_gl_w(ii));
+                                double dw1_w   = phi1->weightFunctionDerivative(x1_gl_w(ii));
+                                double t1_w    = phi1->constant();
+                                double t1p1_w  = phi1->linear(x1_gl_w(ii));
+                                double dt1_w   = phi1->constantDerivative();
+                                double dt1p1_w = phi1->linearDerivative();
                                 for (size_t p = 0; p < nx; p++)
                                 {
-                                    double dpsi1 = w1*dt1 + dw1*t1;
+                                    double dpsi1_w = w1_w*dt1_w + dw1_w*t1_w;
                                     for (size_t jj = 0; jj < ny; jj++)
                                     {
-                                        double w2 = phi2->weightFunction(1);
+                                        double w2_w = phi2->weightFunction(1);
                                         double xW = xw(ii) + (1 + x2_gl_w(jj))/(1 - x2_gl_w(jj))/2;
                                         for (size_t q = 0; q < ny; q++)
                                         {
-                                            double t2 = phi2->right(q);
-                                            double psi2 = w2*t2;
+                                            double t2_w = phi2->right(q);
+                                            double psi2_w = w2_w*t2_w;
                                             for (size_t j = j_min; j < j_max; j++)
                                                 for (size_t i = i_min; i < i_max; i++)
                                                 {
                                                     size_t k = i + j*nx;
                                                     arma::vec::fixed<2> r = {xW - xC(i, j), yw(ii) - yC(i, j)};
                                                     double r3 = pow(norm(r), 3);
-                                                    A(k, p+q*nx) +=-gl_x_w[ii].weight*gl_y_w[jj].weight*dpsi1*psi2*r(1)/pow(1 - x2_gl_w(jj), 2)/r3;
+                                                    A(k, p+q*nx) +=-gl_x_w[ii].weight*gl_y_w[jj].weight*dpsi1_w*psi2_w*r(1)/pow(1 - x2_gl_w(jj), 2)/r3;
                                                 }
                                         }
                                     }
-                                    std::swap(t1, t1p1);
-                                    phi1->next(p, x1_gl_w(ii), t1, t1p1);
+                                    std::swap(t1_w, t1p1_w);
+                                    phi1->next(p, x1_gl_w(ii), t1_w, t1p1_w);
 
-                                    std::swap(dt1, dt1p1);
-                                    phi1->nextDerivative(p, x1_gl_w(ii), t1, dt1, dt1p1);
+                                    std::swap(dt1_w, dt1p1_w);
+                                    phi1->nextDerivative(p, x1_gl_w(ii), t1_w, dt1_w, dt1p1_w);
                                 }
                             }
                         }
@@ -426,38 +449,38 @@ void Wing::aerodynamicMatrix()
                             arma::vec yw = T2_gauss * y.row(0).t();
                             for (size_t jj = 0; jj < ny; jj++)
                             {
-                                double  w2 = phi2->weightFunction(x2_gl_w(jj));
-                                double dw2 = phi2->weightFunctionDerivative(x2_gl_w(jj));
-                                double t2    = phi2->constant();
-                                double t2p1  = phi2->linear(x2_gl_w(jj));
-                                double dt2   = phi2->constantDerivative();
-                                double dt2p1 = phi2->linearDerivative();
+                                double  w2_w   = phi2->weightFunction(x2_gl_w(jj));
+                                double dw2_w   = phi2->weightFunctionDerivative(x2_gl_w(jj));
+                                double t2_w    = phi2->constant();
+                                double t2p1_w  = phi2->linear(x2_gl_w(jj));
+                                double dt2_w   = phi2->constantDerivative();
+                                double dt2p1_w = phi2->linearDerivative();
                                 for (size_t q = 0; q < ny; q++)
                                 {
-                                    double dpsi2 = w2*dt2 + dw2*t2;
+                                    double dpsi2_w = w2_w*dt2_w + dw2_w*t2_w;
                                     for (size_t ii = 0; ii < nx; ii++)
                                     {
-                                        double w1 = phi1->weightFunction(-1);
+                                        double w1_w = phi1->weightFunction(-1);
                                         double xW = xw(jj) + (1 - x1_gl_w(ii))/(1 + x1_gl_w(ii))/2;
                                         for (size_t p = 0; p < nx; p++)
                                         {
-                                            double t1 = phi1->left(p);
-                                            double psi1 = w1*t1;
+                                            double t1_w = phi1->left(p);
+                                            double psi1_w = w1_w*t1_w;
                                             for (size_t j = j_min; j < j_max; j++)
                                                 for (size_t i = i_min; i < i_max; i++)
                                                 {
                                                     size_t k = i + j*nx;
                                                     arma::vec::fixed<2> r = {xW - xC(i, j), yw(jj) - yC(i, j)};
                                                     double r3 = pow(norm(r), 3);
-                                                    A(k, p+q*nx) -= gl_x_w[ii].weight*gl_y_w[jj].weight*psi1*dpsi2*r(1)/pow(1 + x1_gl_w(ii), 2)/r3;
+                                                    A(k, p+q*nx) -= gl_x_w[ii].weight*gl_y_w[jj].weight*psi1_w*dpsi2_w*r(1)/pow(1 + x1_gl_w(ii), 2)/r3;
                                                 }
                                         }
                                     }
-                                    std::swap(t2, t2p1);
-                                    phi2->next(q, x2_gl_w(jj), t2, t2p1);
+                                    std::swap(t2_w, t2p1_w);
+                                    phi2->next(q, x2_gl_w(jj), t2_w, t2p1_w);
 
-                                    std::swap(dt2, dt2p1);
-                                    phi2->nextDerivative(q, x2_gl_w(jj), t2, dt2, dt2p1);
+                                    std::swap(dt2_w, dt2p1_w);
+                                    phi2->nextDerivative(q, x2_gl_w(jj), t2_w, dt2_w, dt2p1_w);
                                 }
                             }
                         }
@@ -558,38 +581,38 @@ void Wing::aerodynamicMatrix()
                                 arma::vec yw =-T1_gauss * y.col(0);
                                 for (size_t ii = 0; ii < nx; ii++)
                                 {
-                                    double  w1 = phi1->weightFunction(x1_gl_w(ii));
-                                    double dw1 = phi1->weightFunctionDerivative(x1_gl_w(ii));
-                                    double t1    = phi1->constant();
-                                    double t1p1  = phi1->linear(x1_gl_w(ii));
-                                    double dt1   = phi1->constantDerivative();
-                                    double dt1p1 = phi1->linearDerivative();
+                                    double  w1_w   = phi1->weightFunction(x1_gl_w(ii));
+                                    double dw1_w   = phi1->weightFunctionDerivative(x1_gl_w(ii));
+                                    double t1_w    = phi1->constant();
+                                    double t1p1_w  = phi1->linear(x1_gl_w(ii));
+                                    double dt1_w   = phi1->constantDerivative();
+                                    double dt1p1_w = phi1->linearDerivative();
                                     for (size_t p = 0; p < nx; p++)
                                     {
-                                        double dpsi1 = w1*dt1 + dw1*t1;
+                                        double dpsi1_w = w1_w*dt1_w + dw1_w*t1_w;
                                         for (size_t jj = 0; jj < ny; jj++)
                                         {
-                                            double w2 = phi2->weightFunction(-1);
+                                            double w2_w = phi2->weightFunction(-1);
                                             double xW = xw(ii) + (1 - x2_gl_w(jj))/(1 + x2_gl_w(jj))/2;
                                             for (size_t q = 0; q < ny; q++)
                                             {
-                                                double t2 = phi2->left(q);
-                                                double psi2 = w2*t2;
+                                                double t2_w = phi2->left(q);
+                                                double psi2_w = w2_w*t2_w;
                                                 for (size_t j = j_min; j < j_max; j++)
                                                     for (size_t i = i_min; i < i_max; i++)
                                                     {
                                                         size_t k = i + j*nx;
                                                         arma::vec::fixed<2> r = {xW - xC(i, j), yw(ii) - yC(i, j)};
                                                         double r3 = pow(norm(r), 3);
-                                                        A(k, p+q*nx) -= gl_x[ii].weight*gl_y[jj].weight*dpsi1*psi2*r(1)/pow(1 + x2_gl_w(jj), 2)/r3; 
+                                                        A(k, p+q*nx) -= gl_x[ii].weight*gl_y[jj].weight*dpsi1_w*psi2_w*r(1)/pow(1 + x2_gl_w(jj), 2)/r3; 
                                                     }
                                             }
                                         }
-                                        std::swap(t1, t1p1);
-                                        phi1->next(p, x1_gl_w(ii), t1, t1p1);
+                                        std::swap(t1_w, t1p1_w);
+                                        phi1->next(p, x1_gl_w(ii), t1_w, t1p1_w);
 
-                                        std::swap(dt1, dt1p1);
-                                        phi1->nextDerivative(p, x1_gl_w(ii), t1, dt1, dt1p1);
+                                        std::swap(dt1_w, dt1p1_w);
+                                        phi1->nextDerivative(p, x1_gl_w(ii), t1_w, dt1_w, dt1p1_w);
                                     }
                                 }
                             }
@@ -599,38 +622,38 @@ void Wing::aerodynamicMatrix()
                                 arma::vec yw =-T2_gauss * y.row(nx-1).t();
                                 for (size_t jj = 0; jj < ny; jj++)
                                 {
-                                    double  w2 = phi2->weightFunction(x2_gl_w(jj));
-                                    double dw2 = phi2->weightFunctionDerivative(x2_gl_w(jj));
-                                    double t2    = phi2->constant();
-                                    double t2p1  = phi2->linear(x2_gl_w(jj));
-                                    double dt2   = phi2->constantDerivative();
-                                    double dt2p1 = phi2->linearDerivative();
+                                    double  w2_w   = phi2->weightFunction(x2_gl_w(jj));
+                                    double dw2_w   = phi2->weightFunctionDerivative(x2_gl_w(jj));
+                                    double t2_w    = phi2->constant();
+                                    double t2p1_w  = phi2->linear(x2_gl_w(jj));
+                                    double dt2_w   = phi2->constantDerivative();
+                                    double dt2p1_w = phi2->linearDerivative();
                                     for (size_t q = 0; q < ny; q++)
                                     {
-                                        double dpsi2 = w2*dt2 + dw2*t2;
+                                        double dpsi2_w = w2_w*dt2_w + dw2_w*t2_w;
                                         for (size_t ii = 0; ii < nx; ii++)
                                         {
-                                            double w1 = phi1->weightFunction(1);
+                                            double w1_w = phi1->weightFunction(1);
                                             double xW = xw(jj) + (1 + x1_gl_w(ii))/(1 - x1_gl_w(ii))/2;
                                             for (size_t p = 0; p < nx; p++)
                                             {
-                                                double t1 = phi1->right(p);
-                                                double psi1 = w1*t1;
+                                                double t1_w = phi1->right(p);
+                                                double psi1_w = w1_w*t1_w;
                                                 for (size_t j = j_min; j < j_max; j++)
                                                     for (size_t i = i_min; i < i_max; i++)
                                                     {
                                                         size_t k = i + j*nx;
                                                         arma::vec::fixed<2> r = {xW - xC(i, j), yw(jj) - yC(i, j)};
                                                         double r3 = pow(norm(r), 3);
-                                                        A(k, p+q*nx) -= gl_x[ii].weight*gl_y[jj].weight*psi1*dpsi2*r(1)/pow(1 - x1_gl_w(ii), 2)/r3;
+                                                        A(k, p+q*nx) -= gl_x[ii].weight*gl_y[jj].weight*psi1_w*dpsi2_w*r(1)/pow(1 - x1_gl_w(ii), 2)/r3;
                                                     }
                                             }
                                         }
-                                        std::swap(t2, t2p1);
-                                        phi2->next(q, x2_gl_w(jj), t2, t2p1);
+                                        std::swap(t2_w, t2p1_w);
+                                        phi2->next(q, x2_gl_w(jj), t2_w, t2p1_w);
 
-                                        std::swap(dt2, dt2p1);
-                                        phi2->nextDerivative(q, x2_gl_w(jj), t2, dt2, dt2p1);
+                                        std::swap(dt2_w, dt2p1_w);
+                                        phi2->nextDerivative(q, x2_gl_w(jj), t2_w, dt2_w, dt2p1_w);
                                     }
                                 }
                             }
@@ -640,38 +663,38 @@ void Wing::aerodynamicMatrix()
                                 arma::vec yw =-T1_gauss * y.col(ny-1);
                                 for (size_t ii = 0; ii < nx; ii++)
                                 {
-                                    double  w1 = phi1->weightFunction(x1_gl_w(ii));
-                                    double dw1 = phi1->weightFunctionDerivative(x1_gl_w(ii));
-                                    double t1    = phi1->constant();
-                                    double t1p1  = phi1->linear(x1_gl_w(ii));
-                                    double dt1   = phi1->constantDerivative();
-                                    double dt1p1 = phi1->linearDerivative();
+                                    double  w1_w   = phi1->weightFunction(x1_gl_w(ii));
+                                    double dw1_w   = phi1->weightFunctionDerivative(x1_gl_w(ii));
+                                    double t1_w    = phi1->constant();
+                                    double t1p1_w  = phi1->linear(x1_gl_w(ii));
+                                    double dt1_w   = phi1->constantDerivative();
+                                    double dt1p1_w = phi1->linearDerivative();
                                     for (size_t p = 0; p < nx; p++)
                                     {
-                                        double dpsi1 = w1*dt1 + dw1*t1;
+                                        double dpsi1_w = w1_w*dt1_w + dw1_w*t1_w;
                                         for (size_t jj = 0; jj < ny; jj++)
                                         {
-                                            double w2 = phi2->weightFunction(1);
+                                            double w2_w = phi2->weightFunction(1);
                                             double xW = xw(ii) + (1 + x2_gl_w(jj))/(1 - x2_gl_w(jj))/2;
                                             for (size_t q = 0; q < ny; q++)
                                             {
-                                                double t2 = phi2->right(q);
-                                                double psi2 = w2*t2;
+                                                double t2_w = phi2->right(q);
+                                                double psi2_w = w2_w*t2_w;
                                                 for (size_t j = j_min; j < j_max; j++)
                                                     for (size_t i = i_min; i < i_max; i++)
                                                     {
                                                         size_t k = i + j*nx;
                                                         arma::vec::fixed<2> r = {xW - xC(i, j), yw(ii) - yC(i, j)};
                                                         double r3 = pow(norm(r), 3);
-                                                        A(k, p+q*nx) += gl_x[ii].weight*gl_y[jj].weight*dpsi1*psi2*r(1)/pow(1 - x2_gl_w(jj), 2)/r3;
+                                                        A(k, p+q*nx) += gl_x[ii].weight*gl_y[jj].weight*dpsi1_w*psi2_w*r(1)/pow(1 - x2_gl_w(jj), 2)/r3;
                                                     }
                                             }
                                         }
-                                        std::swap(t1, t1p1);
-                                        phi1->next(p, x1_gl_w(ii), t1, t1p1);
+                                        std::swap(t1_w, t1p1_w);
+                                        phi1->next(p, x1_gl_w(ii), t1_w, t1p1_w);
 
-                                        std::swap(dt1, dt1p1);
-                                        phi1->nextDerivative(p, x1_gl_w(ii), t1, dt1, dt1p1);
+                                        std::swap(dt1_w, dt1p1_w);
+                                        phi1->nextDerivative(p, x1_gl_w(ii), t1_w, dt1_w, dt1p1_w);
                                     }
                                 }
                             }
@@ -681,38 +704,38 @@ void Wing::aerodynamicMatrix()
                                 arma::vec yw =-T2_gauss * y.row(0).t();
                                 for (size_t jj = 0; jj < ny; jj++)
                                 {
-                                    double  w2 = phi2->weightFunction(x2_gl_w(jj));
-                                    double dw2 = phi2->weightFunctionDerivative(x2_gl_w(jj));
-                                    double t2    = phi2->constant();
-                                    double t2p1  = phi2->linear(x2_gl_w(jj));
-                                    double dt2   = phi2->constantDerivative();
-                                    double dt2p1 = phi2->linearDerivative();
+                                    double  w2_w   = phi2->weightFunction(x2_gl_w(jj));
+                                    double dw2_w   = phi2->weightFunctionDerivative(x2_gl_w(jj));
+                                    double t2_w    = phi2->constant();
+                                    double t2p1_w  = phi2->linear(x2_gl_w(jj));
+                                    double dt2_w   = phi2->constantDerivative();
+                                    double dt2p1_w = phi2->linearDerivative();
                                     for (size_t q = 0; q < ny; q++)
                                     {
-                                        double dpsi2 = w2*dt2 + dw2*t2;
+                                        double dpsi2_w = w2_w*dt2_w + dw2_w*t2_w;
                                         for (size_t ii = 0; ii < nx; ii++)
                                         {
-                                            double w1 = phi1->weightFunction(-1);
+                                            double w1_w = phi1->weightFunction(-1);
                                             double xW = xw(jj) + (1 - x1_gl_w(ii))/(1 + x1_gl_w(ii))/2;
                                             for (size_t p = 0; p < nx; p++)
                                             {
-                                                double t1 = phi1->left(p);
-                                                double psi1 = w1*t1;
+                                                double t1_w = phi1->left(p);
+                                                double psi1_w = w1_w*t1_w;
                                                 for (size_t j = j_min; j < j_max; j++)
                                                     for (size_t i = i_min; i < i_max; i++)
                                                     {
                                                         size_t k = i + j*nx;
                                                         arma::vec::fixed<2> r = {xW - xC(i, j), yw(jj) - yC(i, j)};
                                                         double r3 = pow(norm(r), 3);
-                                                        A(k, p+q*nx) += gl_x[ii].weight*gl_y[jj].weight*psi1*dpsi2*r(1)/pow(1 + x1_gl_w(ii), 2)/r3;
+                                                        A(k, p+q*nx) += gl_x[ii].weight*gl_y[jj].weight*psi1_w*dpsi2_w*r(1)/pow(1 + x1_gl_w(ii), 2)/r3;
                                                     }
                                             }
                                         }
-                                        std::swap(t2, t2p1);
-                                        phi2->next(q, x2_gl_w(jj), t2, t2p1);
+                                        std::swap(t2_w, t2p1_w);
+                                        phi2->next(q, x2_gl_w(jj), t2_w, t2p1_w);
 
-                                        std::swap(dt2, dt2p1);
-                                        phi2->nextDerivative(q, x2_gl_w(jj), t2, dt2, dt2p1);
+                                        std::swap(dt2_w, dt2p1_w);
+                                        phi2->nextDerivative(q, x2_gl_w(jj), t2_w, dt2_w, dt2p1_w);
                                     }
                                 }
                             }
@@ -737,117 +760,128 @@ void Wing::aerodynamicMatrix()
                     arma::vec::fixed<3> d2Xdxi_12     = {dJ11dxi_1(i, j), dJ21dxi_1(i, j), d2zdxi_12(i, j)};
                     arma::vec::fixed<3> d2Xdxi_1dxi_2 = {dJ11dxi_2(i, j), dJ22dxi_1(i, j), d2zdxi_1dxi_2(i, j)};
                     arma::vec::fixed<3> d2Xdxi_22     = {dJ12dxi_2(i, j), dJ22dxi_2(i, j), d2zdxi_22(i, j)};
-
-                    arma::vec rho_tilde = externalContour(x_left(i), x_right(i), y_lower(j), y_upper(j), xi_1(i), xi_2(j), theta); 
-
+                    
+                    auto [theta, rho_tilde] = externalContour(x_left(i), x_right(i), y_lower(j), y_upper(j), xi_1(i), xi_2(j));
+                    arma::cube cT(n_theta, 4, std::max({nx, ny, phi1->m, phi2->m})+1, arma::fill::none);
+                    arma::cube sT(n_theta, 4, std::max({nx, ny, phi1->m, phi2->m})+1, arma::fill::none);
+                    cT.slice(0).fill(1);
+                    sT.slice(0).fill(1);
+                    cT.slice(1) = cos(theta);
+                    sT.slice(1) = sin(theta);
+                    for (size_t ii = 2; ii < cT.n_slices; ii++)
+                    {
+                        cT.slice(ii) = cT.slice(ii-1)%cT.slice(1);
+                        sT.slice(ii) = sT.slice(ii-1)%sT.slice(1);
+                    }
                     size_t k = i+j*nx;
                     for (size_t q = 0; q < ny; q++) // Loop over Polynomial 2-direction
                         for (size_t p = 0; p < nx; p++) // Loop over Polynomial 1-direction
-                        {
-                            arma::mat dmudxi_1(n_theta, p+q+phi1->m+phi2->m+1), dmudxi_2(n_theta, p+q+phi1->m+phi2->m+1);
-                            arma::mat F1(n_theta, p+1, arma::fill::none), F3(n_theta, p, arma::fill::none);
-                            arma::mat F2(n_theta, q+1, arma::fill::none), F4(n_theta, q, arma::fill::none);
-                            arma::mat Fc1(n_theta, phi1->m+1, arma::fill::none), Fc2(n_theta, phi2->m+1, arma::fill::none);
-                            arma::mat Fd1(n_theta, phi1->m+1, arma::fill::none), Fd2(n_theta, phi2->m+1, arma::fill::none);
-                            for (size_t s = 0; s < p; s++)
+                            for (size_t quarter = 0; quarter < 4; quarter++)
                             {
-                                F1.col(s) =  f1(p)(i, s) * cT.col(s);
-                                F3.col(s) = df1(p)(i, s) * cT.col(s);
-                            }
-                            F1.col(p) =  f1(p)(i, p) * cT.col(p);
-                            for (size_t t = 0; t < q; t++)
-                            {
-                                F2.col(t) =  f2(q)(j, t) * sT.col(t);
-                                F4.col(t) = df2(q)(j, t) * sT.col(t);
-                            }
-                            F2.col(q) = f2(q)(j, q) * sT.col(q);
-                            for (size_t k1 = 0; k1 <= phi1->m; k1++)
-                            {
-                                Fc1.col(k1) = c1(i, k1) * cT.col(k1);
-                                Fd1.col(k1) = d1(i, k1) * cT.col(k1);
-                            }
-                            for (size_t k2 = 0; k2 <= phi2->m; k2++)
-                            {
-                                Fc2.col(k2) = c2(j, k2) * sT.col(k2);
-                                Fd2.col(k2) = d2(j, k2) * sT.col(k2);
-                            }
-                            for (size_t s = 0; s <= p; s++)
-                                for (size_t t = 0; t <= q; t++)
+                                arma::mat dmudxi_1(n_theta, p+q+phi1->m+phi2->m+1), dmudxi_2(n_theta, p+q+phi1->m+phi2->m+1);
+                                arma::mat F1(n_theta, p+1, arma::fill::none), F3(n_theta, p, arma::fill::none);
+                                arma::mat F2(n_theta, q+1, arma::fill::none), F4(n_theta, q, arma::fill::none);
+                                arma::mat Fc1(n_theta, phi1->m+1, arma::fill::none), Fc2(n_theta, phi2->m+1, arma::fill::none);
+                                arma::mat Fd1(n_theta, phi1->m+1, arma::fill::none), Fd2(n_theta, phi2->m+1, arma::fill::none);
+                                for (size_t s = 0; s < p; s++)
                                 {
-                                    arma::vec F12 = F1.col(s) % F2.col(t);
-                                    for (size_t k2 = 0; k2 <= phi2->m; k2++)
+                                    F1.col(s) =  f1(p)(i, s) * cT.slice(s).col(quarter);
+                                    F3.col(s) = df1(p)(i, s) * cT.slice(s).col(quarter);
+                                }
+                                F1.col(p) = f1(p)(i, p) * cT.slice(p).col(quarter);
+                                for (size_t t = 0; t < q; t++)
+                                {
+                                    F2.col(t) =  f2(q)(j, t) * sT.slice(t).col(quarter);
+                                    F4.col(t) = df2(q)(j, t) * sT.slice(t).col(quarter);
+                                }
+                                F2.col(q) = f2(q)(j, q) * sT.slice(q).col(quarter);
+                                for (size_t k1 = 0; k1 <= phi1->m; k1++)
+                                {
+                                    Fc1.col(k1) = c1(i, k1) * cT.slice(k1).col(quarter);
+                                    Fd1.col(k1) = d1(i, k1) * cT.slice(k1).col(quarter);
+                                }
+                                for (size_t k2 = 0; k2 <= phi2->m; k2++)
+                                {
+                                    Fc2.col(k2) = c2(j, k2) * sT.slice(k2).col(quarter);
+                                    Fd2.col(k2) = d2(j, k2) * sT.slice(k2).col(quarter);
+                                }
+                                for (size_t s = 0; s <= p; s++)
+                                    for (size_t t = 0; t <= q; t++)
                                     {
-                                        arma::vec Fc12 = Fc2.col(k2) % F12;
-                                        arma::vec Fd12 = Fd2.col(k2) % F12;
+                                        arma::vec F12 = F1.col(s) % F2.col(t);
+                                        for (size_t k2 = 0; k2 <= phi2->m; k2++)
+                                        {
+                                            arma::vec Fc12 = Fc2.col(k2) % F12;
+                                            arma::vec Fd12 = Fd2.col(k2) % F12;
+                                            for (size_t k1 = 0; k1 <= phi1->m; k1++)
+                                            {
+                                                dmudxi_1.col(s+t+k1+k2) += Fd1.col(k1) % Fc12;
+                                                dmudxi_2.col(s+t+k1+k2) += Fc1.col(k1) % Fd12;
+                                            }
+                                        }
+                                    }
+
+                                if (p > 0 || q > 0)
+                                    for (size_t k2 = 0; k2 <= phi2->m; k2++)
                                         for (size_t k1 = 0; k1 <= phi1->m; k1++)
                                         {
-                                            dmudxi_1.col(s+t+k1+k2) += Fd1.col(k1) % Fc12;
-                                            dmudxi_2.col(s+t+k1+k2) += Fc1.col(k1) % Fd12;
+                                            arma::vec F12 = Fc1.col(k1) % Fc2.col(k2);
+                                            for (size_t s = 0; s < p; s++)
+                                            {
+                                                arma::vec F123 = F3.col(s) % F12;
+                                                for (size_t t = 0; t <= q; t++)
+                                                    dmudxi_1.col(s+t+k1+k2) += F2.col(t) % F123;
+                                            }
+                                            for (size_t t = 0; t < q; t++)
+                                            {
+                                                arma::vec F124 = F4.col(t) % F12;
+                                                for (size_t s = 0; s <= p; s++)
+                                                    dmudxi_2.col(s+t+k1+k2) += F1.col(s) % F124;
+                                            }
                                         }
-                                    }
-                                }
-
-                            if (p > 0 || q > 0)
-                                for (size_t k2 = 0; k2 <= phi2->m; k2++)
-                                    for (size_t k1 = 0; k1 <= phi1->m; k1++)
-                                    {
-                                        arma::vec F12 = Fc1.col(k1) % Fc2.col(k2);
-                                        for (size_t s = 0; s < p; s++)
-                                        {
-                                            arma::vec F123 = F3.col(s) % F12;
-                                            for (size_t t = 0; t <= q; t++)
-                                                dmudxi_1.col(s+t+k1+k2) += F2.col(t) % F123;
-                                        }
-                                        for (size_t t = 0; t < q; t++)
-                                        {
-                                            arma::vec F124 = F4.col(t) % F12;
-                                            for (size_t s = 0; s <= p; s++)
-                                                dmudxi_2.col(s+t+k1+k2) += F1.col(s) % F124;
-                                        }
-                                    }
-                            arma::mat dmudx = (J22(i, j)*nC(k, 2) - nC(k, 1)*dzdxi_2(i, j))*dmudxi_1
-                                            - (J21(i, j)*nC(k, 2) - nC(k, 1)*dzdxi_1(i, j))*dmudxi_2;
-                            arma::mat dmudy = (J11(i, j)*nC(k, 2) - nC(k, 0)*dzdxi_1(i, j))*dmudxi_2
-                                            - (J12(i, j)*nC(k, 2) - nC(k, 0)*dzdxi_2(i, j))*dmudxi_1;
-                            arma::mat dmudz = (J12(i, j)*nC(k, 1) - nC(k, 0)*J22(i, j))*dmudxi_1
-                                            - (J11(i, j)*nC(k, 1) - nC(k, 0)*J21(i, j))*dmudxi_2;
-                            arma::vec::fixed<3> F;
-                            for (size_t n = 0; n < n_theta-1; n++)
-                            {
-                                arma::vec::fixed<3> A_t = dXdxi_1*cT(n, 1) + dXdxi_2*sT(n, 1);
-                                arma::vec::fixed<3> B_t = d2Xdxi_12*cT(n, 2)/2 + d2Xdxi_1dxi_2*cT(n, 1)*sT(n, 1) + d2Xdxi_22*sT(n, 2)/2;
-                                double C_t  = dot(A_t, B_t);
-                                double A_abs = norm(A_t);
-                                double A3 = pow(A_abs, 3);
-                                double A5 = pow(A_abs, 5);
-                                arma::vec::fixed<3> C1 = A_t/A3;
-                                arma::vec::fixed<3> C2 = B_t/A3 - 3*A_t*C_t/A5;
-                                arma::vec::fixed<3> C3 =-3*B_t*C_t/A5;
-                                arma::vec::fixed<3> gamma_0 = {dmudy(n, 0)*nC(k, 2) - dmudz(n, 0)*nC(k, 1),
-                                                               dmudz(n, 0)*nC(k, 0) - dmudx(n, 0)*nC(k, 2),
-                                                               dmudx(n, 0)*nC(k, 1) - dmudy(n, 0)*nC(k, 0)};
-                                arma::vec::fixed<3> F_1 = cross(gamma_0, C1);
-                                arma::vec::fixed<3> F_2 = cross(gamma_0, C2);
-                                arma::vec::fixed<3> F_3 = cross(gamma_0, C3);
-                                F += F_1*log(rho_tilde(n)*A_abs);
-                                F += F_2*rho_tilde(n);
-                                F += F_3*pow(rho_tilde(n), 2)/2;
-                                for (size_t ii = 1; ii < dmudxi_1.n_cols; ii++)
+                                arma::mat dmudx = (J22(i, j)*nC(k, 2) - nC(k, 1)*dzdxi_2(i, j))*dmudxi_1
+                                                - (J21(i, j)*nC(k, 2) - nC(k, 1)*dzdxi_1(i, j))*dmudxi_2;
+                                arma::mat dmudy = (J11(i, j)*nC(k, 2) - nC(k, 0)*dzdxi_1(i, j))*dmudxi_2
+                                                - (J12(i, j)*nC(k, 2) - nC(k, 0)*dzdxi_2(i, j))*dmudxi_1;
+                                arma::mat dmudz = (J12(i, j)*nC(k, 1) - nC(k, 0)*J22(i, j))*dmudxi_1
+                                                - (J11(i, j)*nC(k, 1) - nC(k, 0)*J21(i, j))*dmudxi_2;
+                                arma::vec::fixed<3> q_mu;
+                                for (size_t n = 0; n < n_theta; n++)
                                 {
-                                    gamma_0 = {dmudy(n, ii)*nC(k, 2) - dmudz(n, ii)*nC(k, 1),
-                                               dmudz(n, ii)*nC(k, 0) - dmudx(n, ii)*nC(k, 2),
-                                               dmudx(n, ii)*nC(k, 1) - dmudy(n, ii)*nC(k, 0)};
-                                    F_1 = cross(gamma_0, C1);
-                                    F_2 = cross(gamma_0, C2);
-                                    F_3 = cross(gamma_0, C3);
-                                    F += F_1*pow(rho_tilde(n), ii)/ii;
-                                    F += F_2*pow(rho_tilde(n), ii+1)/(ii+1);
-                                    F += F_3*pow(rho_tilde(n), ii+2)/(ii+2);
+                                    fastgl::QuadPair gl = fastgl::GLPair(n_theta, n+1);
+                                    arma::vec::fixed<3> A_t = dXdxi_1*cT(n, quarter, 1) + dXdxi_2*sT(n, quarter, 1);
+                                    arma::vec::fixed<3> B_t = d2Xdxi_12*cT(n, quarter, 2)/2 + d2Xdxi_1dxi_2*cT(n, quarter, 1)*sT(n, quarter, 1) + d2Xdxi_22*sT(n, quarter, 2)/2;
+                                    double C_t  = dot(A_t, B_t);
+                                    double A_abs = norm(A_t);
+                                    double A3 = pow(A_abs, 3);
+                                    double A5 = pow(A_abs, 5);
+                                    arma::vec::fixed<3> C1 = A_t/A3;
+                                    arma::vec::fixed<3> C2 = B_t/A3 - 3*A_t*C_t/A5;
+                                    arma::vec::fixed<3> C3 =-3*B_t*C_t/A5;
+                                    arma::vec::fixed<3> gamma_0 = {dmudy(n, 0)*nC(k, 2) - dmudz(n, 0)*nC(k, 1),
+                                                                   dmudz(n, 0)*nC(k, 0) - dmudx(n, 0)*nC(k, 2),
+                                                                   dmudx(n, 0)*nC(k, 1) - dmudy(n, 0)*nC(k, 0)};
+                                    arma::vec::fixed<3> F_1 = cross(gamma_0, C1);
+                                    arma::vec::fixed<3> F_2 = cross(gamma_0, C2);
+                                    arma::vec::fixed<3> F_3 = cross(gamma_0, C3);
+                                    q_mu += gl.weight*F_1*log(rho_tilde(n, quarter)*A_abs);
+                                    q_mu += gl.weight*F_2*rho_tilde(n, quarter);
+                                    q_mu += gl.weight*F_3*pow(rho_tilde(n, quarter), 2)/2;
+                                    for (size_t ii = 1; ii < dmudxi_1.n_cols; ii++)
+                                    {
+                                        gamma_0 = {dmudy(n, ii)*nC(k, 2) - dmudz(n, ii)*nC(k, 1),
+                                                   dmudz(n, ii)*nC(k, 0) - dmudx(n, ii)*nC(k, 2),
+                                                   dmudx(n, ii)*nC(k, 1) - dmudy(n, ii)*nC(k, 0)};
+                                        F_1 = cross(gamma_0, C1);
+                                        F_2 = cross(gamma_0, C2);
+                                        F_3 = cross(gamma_0, C3);
+                                        q_mu += gl.weight*F_1*pow(rho_tilde(n, quarter), ii)/ii;
+                                        q_mu += gl.weight*F_2*pow(rho_tilde(n, quarter), ii+1)/(ii+1);
+                                        q_mu += gl.weight*F_3*pow(rho_tilde(n, quarter), ii+2)/(ii+2);
+                                    }
                                 }
+                                A(k, p+q*nx) += dot(q_mu, nC.row(k));
                             }
-                            arma::vec::fixed<3> q_mu = dtheta*F;
-                            A(k, p+q*nx) = dot(q_mu, nC.row(k));
-                        }
                     size_t c = 1;
                     if (x_left(i) == -1. && x_right(i) < 1. && y_lower(j) == -1. && y_upper(j) == 1.)
                         integralRightNonlinear(i, j, c*std::ceil((1-x_right(i))/2*nx), c*ny, x_right(i));
@@ -948,18 +982,18 @@ void Wing::aerodynamicMatrix()
                             for (size_t ii = 0; ii < nx; ii++)
                             {
                                 arma::vec::fixed<3> e_1 = {dxdx1(ii), dydx1(ii), dzdx1(ii)};
-                                double  w1 = phi1->weightFunction(x1_gl_w(ii));
-                                double dw1 = phi1->weightFunctionDerivative(x1_gl_w(ii));
-                                double t1    = phi1->constant();
-                                double t1p1  = phi1->linear(x1_gl_w(ii));
-                                double dt1   = phi1->constantDerivative();
-                                double dt1p1 = phi1->linearDerivative();
+                                double  w1_w   = phi1->weightFunction(x1_gl_w(ii));
+                                double dw1_w   = phi1->weightFunctionDerivative(x1_gl_w(ii));
+                                double t1_w    = phi1->constant();
+                                double t1p1_w  = phi1->linear(x1_gl_w(ii));
+                                double dt1_w   = phi1->constantDerivative();
+                                double dt1p1_w = phi1->linearDerivative();
                                 for (size_t p = 0; p < nx; p++)
                                 {
-                                    double dpsi1 = w1*dt1 + dw1*t1;
+                                    double dpsi1_w = w1_w*dt1_w + dw1_w*t1_w;
                                     for (size_t jj = 0; jj < ny; jj++)
                                     {
-                                        double w2 = phi2->weightFunction(-1);
+                                        double w2_w = phi2->weightFunction(-1);
                                         double xW = xw(ii) + (1 - x2_gl_w(jj))/(1 + x2_gl_w(jj))/2;
                                         double zW = zw(ii) + (1 - x2_gl_w(jj))/(1 + x2_gl_w(jj))*tan(alpha)/2;
                                         double dxdx2 =-pow(1 + x2_gl_w(jj),-2);
@@ -972,15 +1006,15 @@ void Wing::aerodynamicMatrix()
                                         double e = e_11*e_22 - pow(e_12, 2);
                                         for (size_t q = 0; q < ny; q++)
                                         {
-                                            double t2 = phi2->left(q);
-                                            double psi2 = w2*t2;
+                                            double t2_w = phi2->left(q);
+                                            double psi2_w = w2_w*t2_w;
                                             for (size_t j = j_min; j < j_max; j++)
                                                 for (size_t i = i_min; i < i_max; i++)
                                                 {
                                                     size_t k = i + j*nx;
                                                     arma::vec::fixed<3> r = {xW - xC(i, j), yw(ii) - yC(i, j), zW - zC(i, j)};
                                                     double r3 = pow(norm(r), 3);
-                                                    double dmudxi = dpsi1 * psi2;
+                                                    double dmudxi = dpsi1_w * psi2_w;
                                                     double sqrt_A = sqrt(e + e_22*pow(dzdx1(ii), 2) - 2*e_12*dzdx1(ii)*dzdx2 + e_11*pow(dzdx2, 2));
                                                     arma::vec::fixed<3> n_W = arma::vec::fixed<3>({dydx1(ii)*dzdx2,
                                                                                                    dzdx1(ii)*dxdx2-dxdx1(ii)*dzdx2,
@@ -995,11 +1029,11 @@ void Wing::aerodynamicMatrix()
                                                 }
                                         }
                                     }
-                                    std::swap(t1, t1p1);
-                                    phi1->next(p, x1_gl_w(ii), t1, t1p1);
+                                    std::swap(t1_w, t1p1_w);
+                                    phi1->next(p, x1_gl_w(ii), t1_w, t1p1_w);
 
-                                    std::swap(dt1, dt1p1);
-                                    phi1->nextDerivative(p, x1_gl_w(ii), t1, dt1, dt1p1);
+                                    std::swap(dt1_w, dt1p1_w);
+                                    phi1->nextDerivative(p, x1_gl_w(ii), t1_w, dt1_w, dt1p1_w);
                                 }
                             }
                         }
@@ -1014,18 +1048,18 @@ void Wing::aerodynamicMatrix()
                             for (size_t jj = 0; jj < ny; jj++)
                             {
                                 arma::vec::fixed<3> e_2 = {dxdx2(jj), dydx2(jj), dzdx2(jj)};
-                                double  w2 = phi2->weightFunction(x2_gl_w(jj));
-                                double dw2 = phi2->weightFunctionDerivative(x2_gl_w(jj));
-                                double t2    = phi2->constant();
-                                double t2p1  = phi2->linear(x2_gl_w(jj));
-                                double dt2   = phi2->constantDerivative();
-                                double dt2p1 = phi2->linearDerivative();
+                                double  w2_w   = phi2->weightFunction(x2_gl_w(jj));
+                                double dw2_w   = phi2->weightFunctionDerivative(x2_gl_w(jj));
+                                double t2_w    = phi2->constant();
+                                double t2p1_w  = phi2->linear(x2_gl_w(jj));
+                                double dt2_w   = phi2->constantDerivative();
+                                double dt2p1_w = phi2->linearDerivative();
                                 for (size_t q = 0; q < ny; q++)
                                 {
-                                    double dpsi2 = w2*dt2 + dw2*t2;
+                                    double dpsi2_w = w2_w*dt2_w + dw2_w*t2_w;
                                     for (size_t ii = 0; ii < nx; ii++)
                                     {
-                                        double w1 = phi1->weightFunction(1);
+                                        double w1_w = phi1->weightFunction(1);
                                         double xW = xw(jj) + (1 + x1_gl_w(ii))/(1 - x1_gl_w(ii))/2;
                                         double zW = zw(jj) + (1 + x1_gl_w(ii))/(1 - x1_gl_w(ii))*tan(alpha)/2;
                                         double dxdx1 = 1/pow(1 - x1_gl_w(ii), 2);
@@ -1038,15 +1072,15 @@ void Wing::aerodynamicMatrix()
                                         double e = e_11*e_22 - pow(e_12, 2);
                                         for (size_t p = 0; p < nx; p++)
                                         {
-                                            double t1 = phi1->right(p);
-                                            double psi1 = w1*t1;
+                                            double t1_w = phi1->right(p);
+                                            double psi1_w = w1_w*t1_w;
                                             for (size_t j = j_min; j < j_max; j++)
                                                 for (size_t i = i_min; i < i_max; i++)
                                                 {
                                                     size_t k = i + j*nx;
                                                     arma::vec::fixed<3> r = {xW - xC(i, j), yw(jj) - yC(i, j), zW - zC(i, j)};
                                                     double r3 = pow(norm(r), 3);
-                                                    double dmudxi = psi1 * dpsi2;
+                                                    double dmudxi = psi1_w * dpsi2_w;
                                                     double sqrt_A = sqrt(e + e_22*pow(dzdx1, 2) - 2*e_12*dzdx1*dzdx2(jj) + e_11*pow(dzdx2(jj), 2));
                                                     arma::vec::fixed<3> n_W = arma::vec::fixed<3>({-dzdx1*dydx2(jj),
                                                                                                     dzdx1*dxdx2(jj)-dxdx1*dzdx2(jj),
@@ -1061,11 +1095,11 @@ void Wing::aerodynamicMatrix()
                                                 }
                                         }
                                     }
-                                    std::swap(t2, t2p1);
-                                    phi2->next(q, x2_gl_w(jj), t2, t2p1);
+                                    std::swap(t2_w, t2p1_w);
+                                    phi2->next(q, x2_gl_w(jj), t2_w, t2p1_w);
 
-                                    std::swap(dt2, dt2p1);
-                                    phi2->nextDerivative(q, x2_gl_w(jj), t2, dt2, dt2p1);
+                                    std::swap(dt2_w, dt2p1_w);
+                                    phi2->nextDerivative(q, x2_gl_w(jj), t2_w, dt2_w, dt2p1_w);
                                 }
                             }
                         }
@@ -1080,18 +1114,18 @@ void Wing::aerodynamicMatrix()
                             for (size_t ii = 0; ii < nx; ii++)
                             {
                                 arma::vec::fixed<3> e_1 = {dxdx1(ii), dydx1(ii), dzdx1(ii)};
-                                double  w1 = phi1->weightFunction(x1_gl_w(ii));
-                                double dw1 = phi1->weightFunctionDerivative(x1_gl_w(ii));
-                                double t1    = phi1->constant();
-                                double t1p1  = phi1->linear(x1_gl_w(ii));
-                                double dt1   = phi1->constantDerivative();
-                                double dt1p1 = phi1->linearDerivative();
+                                double  w1_w   = phi1->weightFunction(x1_gl_w(ii));
+                                double dw1_w   = phi1->weightFunctionDerivative(x1_gl_w(ii));
+                                double t1_w    = phi1->constant();
+                                double t1p1_w  = phi1->linear(x1_gl_w(ii));
+                                double dt1_w   = phi1->constantDerivative();
+                                double dt1p1_w = phi1->linearDerivative();
                                 for (size_t p = 0; p < nx; p++)
                                 {
-                                    double dpsi1 = w1*dt1 + dw1*t1;
+                                    double dpsi1_w = w1_w*dt1_w + dw1_w*t1_w;
                                     for (size_t jj = 0; jj < ny; jj++)
                                     {
-                                        double w2 = phi2->weightFunction(1);
+                                        double w2_w = phi2->weightFunction(1);
                                         double xW = xw(ii) + (1 + x2_gl_w(jj))/(1 - x2_gl_w(jj))/2;
                                         double zW = zw(ii) + (1 + x2_gl_w(jj))/(1 - x2_gl_w(jj))*tan(alpha)/2;
                                         double dxdx2 = 1/pow(1 - x2_gl_w(jj), 2);
@@ -1104,15 +1138,15 @@ void Wing::aerodynamicMatrix()
                                         double e = e_11*e_22 - pow(e_12, 2);
                                         for (size_t q = 0; q < ny; q++)
                                         {
-                                            double t2 = phi2->right(q);
-                                            double psi2 = w2*t2;
+                                            double t2_w = phi2->right(q);
+                                            double psi2_w = w2_w*t2_w;
                                             for (size_t j = j_min; j < j_max; j++)
                                                 for (size_t i = i_min; i < i_max; i++)
                                                 {
                                                     size_t k = i + j*nx;
                                                     arma::vec::fixed<3> r = {xW - xC(i, j), yw(ii) - yC(i, j), zW - zC(i, j)};
                                                     double r3 = pow(norm(r), 3);
-                                                    double dmudxi = dpsi1 * psi2;
+                                                    double dmudxi = dpsi1_w * psi2_w;
                                                     double sqrt_A = sqrt(e + e_22*pow(dzdx1(ii), 2) - 2*e_12*dzdx1(ii)*dzdx2 + e_11*pow(dzdx2, 2));
                                                     arma::vec::fixed<3> n_W = arma::vec::fixed<3>({dydx1(ii)*dzdx2,
                                                                                                 dzdx1(ii)*dxdx2-dxdx1(ii)*dzdx2,
@@ -1127,11 +1161,11 @@ void Wing::aerodynamicMatrix()
                                                 }
                                         }
                                     }
-                                    std::swap(t1, t1p1);
-                                    phi1->next(p, x1_gl_w(ii), t1, t1p1);
+                                    std::swap(t1_w, t1p1_w);
+                                    phi1->next(p, x1_gl_w(ii), t1_w, t1p1_w);
 
-                                    std::swap(dt1, dt1p1);
-                                    phi1->nextDerivative(p, x1_gl_w(ii), t1, dt1, dt1p1);
+                                    std::swap(dt1_w, dt1p1_w);
+                                    phi1->nextDerivative(p, x1_gl_w(ii), t1_w, dt1_w, dt1p1_w);
                                 }
                             }
                         }
@@ -1146,18 +1180,18 @@ void Wing::aerodynamicMatrix()
                             for (size_t jj = 0; jj < ny; jj++)
                             {
                                 arma::vec::fixed<3> e_2 = {dxdx2(jj), dydx2(jj), dzdx2(jj)};
-                                double  w2 = phi2->weightFunction(x2_gl_w(jj));
-                                double dw2 = phi2->weightFunctionDerivative(x2_gl_w(jj));
-                                double t2    = phi2->constant();
-                                double t2p1  = phi2->linear(x2_gl_w(jj));
-                                double dt2   = phi2->constantDerivative();
-                                double dt2p1 = phi2->linearDerivative();
+                                double  w2_w   = phi2->weightFunction(x2_gl_w(jj));
+                                double dw2_w   = phi2->weightFunctionDerivative(x2_gl_w(jj));
+                                double t2_w    = phi2->constant();
+                                double t2p1_w  = phi2->linear(x2_gl_w(jj));
+                                double dt2_w   = phi2->constantDerivative();
+                                double dt2p1_w = phi2->linearDerivative();
                                 for (size_t q = 0; q < ny; q++)
                                 {
-                                    double dpsi2 = w2*dt2 + dw2*t2;
+                                    double dpsi2_w = w2_w*dt2_w + dw2_w*t2_w;
                                     for (size_t ii = 0; ii < nx; ii++)
                                     {
-                                        double w1 = phi1->weightFunction(-1);
+                                        double w1_w = phi1->weightFunction(-1);
                                         double xW = xw(jj) + (1 - x1_gl_w(ii))/(1 + x1_gl_w(ii))/2;
                                         double zW = zw(jj) + (1 - x1_gl_w(ii))/(1 + x1_gl_w(ii))*tan(alpha)/2;
                                         double dxdx1 =-1/pow(1 + x1_gl_w(ii), 2);
@@ -1170,15 +1204,15 @@ void Wing::aerodynamicMatrix()
                                         double e = e_11*e_22 - pow(e_12, 2);
                                         for (size_t p = 0; p < nx; p++)
                                         {
-                                            double t1 = phi1->left(p);
-                                            double psi1 = w1*t1;
+                                            double t1_w = phi1->left(p);
+                                            double psi1_w = w1_w*t1_w;
                                             for (size_t j = j_min; j < j_max; j++)
                                                 for (size_t i = i_min; i < i_max; i++)
                                                 {
                                                     size_t k = i + j*nx;
                                                     arma::vec::fixed<3> r = {xW - xC(i, j), yw(jj) - yC(i, j), zW - zC(i, j)};
                                                     double r3 = pow(norm(r), 3);
-                                                    double dmudxi = psi1*dpsi2;
+                                                    double dmudxi = psi1_w * dpsi2_w;
                                                     double sqrt_A = sqrt(e + e_22*pow(dzdx1, 2) - 2*e_12*dzdx1*dzdx2(jj) + e_11*pow(dzdx2(jj), 2));
                                                     arma::vec::fixed<3> n_W = arma::vec::fixed<3>({-dzdx1*dydx2(jj),
                                                                                                     dzdx1*dxdx2(jj)-dxdx1*dzdx2(jj),
@@ -1193,11 +1227,11 @@ void Wing::aerodynamicMatrix()
                                                 }
                                         }
                                     }
-                                    std::swap(t2, t2p1);
-                                    phi2->next(q, x2_gl_w(jj), t2, t2p1);
+                                    std::swap(t2_w, t2p1_w);
+                                    phi2->next(q, x2_gl_w(jj), t2_w, t2p1_w);
 
-                                    std::swap(dt2, dt2p1);
-                                    phi2->nextDerivative(q, x2_gl_w(jj), t2, dt2, dt2p1);
+                                    std::swap(dt2_w, dt2p1_w);
+                                    phi2->nextDerivative(q, x2_gl_w(jj), t2_w, dt2_w, dt2p1_w);
                                 }
                             }
                         }
@@ -1326,18 +1360,18 @@ void Wing::aerodynamicMatrix()
                                 for (size_t ii = 0; ii < nx; ii++)
                                 {
                                     arma::vec::fixed<3> e_1 = {dxdx1(ii), dydx1(ii), dzdx1(ii)};
-                                    double  w1 = phi1->weightFunction(x1_gl_w(ii));
-                                    double dw1 = phi1->weightFunctionDerivative(x1_gl_w(ii));
-                                    double t1    = phi1->constant();
-                                    double t1p1  = phi1->linear(x1_gl_w(ii));
-                                    double dt1   = phi1->constantDerivative();
-                                    double dt1p1 = phi1->linearDerivative();
+                                    double  w1_w   = phi1->weightFunction(x1_gl_w(ii));
+                                    double dw1_w   = phi1->weightFunctionDerivative(x1_gl_w(ii));
+                                    double t1_w    = phi1->constant();
+                                    double t1p1_w  = phi1->linear(x1_gl_w(ii));
+                                    double dt1_w   = phi1->constantDerivative();
+                                    double dt1p1_w = phi1->linearDerivative();
                                     for (size_t p = 0; p < nx; p++)
                                     {
-                                        double dpsi1 = w1*dt1 + dw1*t1;
+                                        double dpsi1_w = w1_w*dt1_w + dw1_w*t1_w;
                                         for (size_t jj = 0; jj < ny; jj++)
                                         {
-                                            double w2 = phi2->weightFunction(-1);
+                                            double w2_w = phi2->weightFunction(-1);
                                             double xW = xw(ii) + (1 - x2_gl_w(jj))/(1 + x2_gl_w(jj))/2;
                                             double zW = zw(ii) + (1 - x2_gl_w(jj))/(1 + x2_gl_w(jj))*tan(alpha)/2;
                                             double dxdx2 =-pow(1 + x2_gl_w(jj),-2);
@@ -1350,15 +1384,15 @@ void Wing::aerodynamicMatrix()
                                             double e = e_11*e_22 - pow(e_12, 2);
                                             for (size_t q = 0; q < ny; q++)
                                             {
-                                                double t2 = phi2->left(q);
-                                                double psi2 = w2*t2;
+                                                double t2_w = phi2->left(q);
+                                                double psi2_w = w2_w*t2_w;
                                                 for (size_t j = j_min; j < j_max; j++)
                                                     for (size_t i = i_min; i < i_max; i++)
                                                     {
                                                         size_t k = i + j*nx;
                                                         arma::vec::fixed<3> r = {xW - xC(i, j), yw(ii) - yC(i, j), zW - zC(i, j)};
                                                         double r3 = pow(norm(r), 3);
-                                                        double dmudxi = dpsi1 * psi2;
+                                                        double dmudxi = dpsi1_w * psi2_w;
                                                         double sqrt_A = sqrt(e + e_22*pow(dzdx1(ii), 2) - 2*e_12*dzdx1(ii)*dzdx2 + e_11*pow(dzdx2, 2));
                                                         arma::vec::fixed<3> n_W = arma::vec::fixed<3>({dydx1(ii)*dzdx2,
                                                                                                        dzdx1(ii)*dxdx2-dxdx1(ii)*dzdx2,
@@ -1373,11 +1407,11 @@ void Wing::aerodynamicMatrix()
                                                     }
                                             }
                                         }
-                                        std::swap(t1, t1p1);
-                                        phi1->next(p, x1_gl_w(ii), t1, t1p1);
+                                        std::swap(t1_w, t1p1_w);
+                                        phi1->next(p, x1_gl_w(ii), t1_w, t1p1_w);
 
-                                        std::swap(dt1, dt1p1);
-                                        phi1->nextDerivative(p, x1_gl_w(ii), t1, dt1, dt1p1);
+                                        std::swap(dt1_w, dt1p1_w);
+                                        phi1->nextDerivative(p, x1_gl_w(ii), t1_w, dt1_w, dt1p1_w);
                                     }
                                 }
                             }
@@ -1392,18 +1426,18 @@ void Wing::aerodynamicMatrix()
                                 for (size_t jj = 0; jj < ny; jj++)
                                 {
                                     arma::vec::fixed<3> e_2 = {dxdx2(jj), dydx2(jj), dzdx2(jj)};
-                                    double  w2 = phi2->weightFunction(x2_gl_w(jj));
-                                    double dw2 = phi2->weightFunctionDerivative(x2_gl_w(jj));
-                                    double t2    = phi2->constant();
-                                    double t2p1  = phi2->linear(x2_gl_w(jj));
-                                    double dt2   = phi2->constantDerivative();
-                                    double dt2p1 = phi2->linearDerivative();
+                                    double  w2_w   = phi2->weightFunction(x2_gl_w(jj));
+                                    double dw2_w   = phi2->weightFunctionDerivative(x2_gl_w(jj));
+                                    double t2_w    = phi2->constant();
+                                    double t2p1_w  = phi2->linear(x2_gl_w(jj));
+                                    double dt2_w   = phi2->constantDerivative();
+                                    double dt2p1_w = phi2->linearDerivative();
                                     for (size_t q = 0; q < ny; q++)
                                     {
-                                        double dpsi2 = w2*dt2 + dw2*t2;
+                                        double dpsi2_w = w2_w*dt2_w + dw2_w*t2_w;
                                         for (size_t ii = 0; ii < nx; ii++)
                                         {
-                                            double w1 = phi1->weightFunction(1);
+                                            double w1_w = phi1->weightFunction(1);
                                             double xW = xw(jj) + (1 + x1_gl_w(ii))/(1 - x1_gl_w(ii))/2;
                                             double zW = zw(jj) + (1 + x1_gl_w(ii))/(1 - x1_gl_w(ii))*tan(alpha)/2;
                                             double dxdx1 = 1/pow(1 - x1_gl_w(ii), 2);
@@ -1416,15 +1450,15 @@ void Wing::aerodynamicMatrix()
                                             double e = e_11*e_22 - pow(e_12, 2);
                                             for (size_t p = 0; p < nx; p++)
                                             {
-                                                double t1 = phi1->right(p);
-                                                double psi1 = w1*t1;
+                                                double t1_w = phi1->right(p);
+                                                double psi1_w = w1_w*t1_w;
                                                 for (size_t j = j_min; j < j_max; j++)
                                                     for (size_t i = i_min; i < i_max; i++)
                                                     {
                                                         size_t k = i + j*nx;
                                                         arma::vec::fixed<3> r = {xW - xC(i, j), yw(jj) - yC(i, j), zW - zC(i, j)};
                                                         double r3 = pow(norm(r), 3);
-                                                        double dmudxi = psi1 * dpsi2;
+                                                        double dmudxi = psi1_w * dpsi2_w;
                                                         double sqrt_A = sqrt(e + e_22*pow(dzdx1, 2) - 2*e_12*dzdx1*dzdx2(jj) + e_11*pow(dzdx2(jj), 2));
                                                         arma::vec::fixed<3> n_W = arma::vec::fixed<3>({-dzdx1*dydx2(jj),
                                                                                                         dzdx1*dxdx2(jj)-dxdx1*dzdx2(jj),
@@ -1439,11 +1473,11 @@ void Wing::aerodynamicMatrix()
                                                     }
                                             }
                                         }
-                                        std::swap(t2, t2p1);
-                                        phi2->next(q, x2_gl_w(jj), t2, t2p1);
+                                        std::swap(t2_w, t2p1_w);
+                                        phi2->next(q, x2_gl_w(jj), t2_w, t2p1_w);
 
-                                        std::swap(dt2, dt2p1);
-                                        phi2->nextDerivative(q, x2_gl_w(jj), t2, dt2, dt2p1);
+                                        std::swap(dt2_w, dt2p1_w);
+                                        phi2->nextDerivative(q, x2_gl_w(jj), t2_w, dt2_w, dt2p1_w);
                                     }
                                 }
                             }
@@ -1458,18 +1492,18 @@ void Wing::aerodynamicMatrix()
                                 for (size_t ii = 0; ii < nx; ii++)
                                 {
                                     arma::vec::fixed<3> e_1 = {dxdx1(ii), dydx1(ii), dzdx1(ii)};
-                                    double  w1 = phi1->weightFunction(x1_gl_w(ii));
-                                    double dw1 = phi1->weightFunctionDerivative(x1_gl_w(ii));
-                                    double t1    = phi1->constant();
-                                    double t1p1  = phi1->linear(x1_gl_w(ii));
-                                    double dt1   = phi1->constantDerivative();
-                                    double dt1p1 = phi1->linearDerivative();
+                                    double  w1_w   = phi1->weightFunction(x1_gl_w(ii));
+                                    double dw1_w   = phi1->weightFunctionDerivative(x1_gl_w(ii));
+                                    double t1_w    = phi1->constant();
+                                    double t1p1_w  = phi1->linear(x1_gl_w(ii));
+                                    double dt1_w   = phi1->constantDerivative();
+                                    double dt1p1_w = phi1->linearDerivative();
                                     for (size_t p = 0; p < nx; p++)
                                     {
-                                        double dpsi1 = w1*dt1 + dw1*t1;
+                                        double dpsi1_w = w1_w*dt1_w + dw1_w*t1_w;
                                         for (size_t jj = 0; jj < ny; jj++)
                                         {
-                                            double w2 = phi2->weightFunction(1);
+                                            double w2_w = phi2->weightFunction(1);
                                             double xW = xw(ii) + (1 + x2_gl_w(jj))/(1 - x2_gl_w(jj))/2;
                                             double zW = zw(ii) + (1 + x2_gl_w(jj))/(1 - x2_gl_w(jj))*tan(alpha)/2;
                                             double dxdx2 = 1/pow(1 - x2_gl_w(jj), 2);
@@ -1482,15 +1516,15 @@ void Wing::aerodynamicMatrix()
                                             double e = e_11*e_22 - pow(e_12, 2);
                                             for (size_t q = 0; q < ny; q++)
                                             {
-                                                double t2 = phi2->right(q);
-                                                double psi2 = w2*t2;
+                                                double t2_w = phi2->right(q);
+                                                double psi2_w = w2_w*t2_w;
                                                 for (size_t j = j_min; j < j_max; j++)
                                                     for (size_t i = i_min; i < i_max; i++)
                                                     {
                                                         size_t k = i + j*nx;
                                                         arma::vec::fixed<3> r = {xW - xC(i, j), yw(ii) - yC(i, j), zW - zC(i, j)};
                                                         double r3 = pow(norm(r), 3);
-                                                        double dmudxi = dpsi1 * psi2;
+                                                        double dmudxi = dpsi1_w * psi2_w;
                                                         double sqrt_A = sqrt(e + e_22*pow(dzdx1(ii), 2) - 2*e_12*dzdx1(ii)*dzdx2 + e_11*pow(dzdx2, 2));
                                                         arma::vec::fixed<3> n_W = arma::vec::fixed<3>({dydx1(ii)*dzdx2,
                                                                                                     dzdx1(ii)*dxdx2-dxdx1(ii)*dzdx2,
@@ -1505,11 +1539,11 @@ void Wing::aerodynamicMatrix()
                                                     }
                                             }
                                         }
-                                        std::swap(t1, t1p1);
-                                        phi1->next(p, x1_gl_w(ii), t1, t1p1);
+                                        std::swap(t1_w, t1p1_w);
+                                        phi1->next(p, x1_gl_w(ii), t1_w, t1p1_w);
 
-                                        std::swap(dt1, dt1p1);
-                                        phi1->nextDerivative(p, x1_gl_w(ii), t1, dt1, dt1p1);
+                                        std::swap(dt1_w, dt1p1_w);
+                                        phi1->nextDerivative(p, x1_gl_w(ii), t1_w, dt1_w, dt1p1_w);
                                     }
                                 }
                             }
@@ -1524,18 +1558,18 @@ void Wing::aerodynamicMatrix()
                                 for (size_t jj = 0; jj < ny; jj++)
                                 {
                                     arma::vec::fixed<3> e_2 = {dxdx2(jj), dydx2(jj), dzdx2(jj)};
-                                    double  w2 = phi2->weightFunction(x2_gl_w(jj));
-                                    double dw2 = phi2->weightFunctionDerivative(x2_gl_w(jj));
-                                    double t2    = phi2->constant();
-                                    double t2p1  = phi2->linear(x2_gl_w(jj));
-                                    double dt2   = phi2->constantDerivative();
-                                    double dt2p1 = phi2->linearDerivative();
+                                    double  w2_w   = phi2->weightFunction(x2_gl_w(jj));
+                                    double dw2_w   = phi2->weightFunctionDerivative(x2_gl_w(jj));
+                                    double t2_w    = phi2->constant();
+                                    double t2p1_w  = phi2->linear(x2_gl_w(jj));
+                                    double dt2_w   = phi2->constantDerivative();
+                                    double dt2p1_w = phi2->linearDerivative();
                                     for (size_t q = 0; q < ny; q++)
                                     {
-                                        double dpsi2 = w2*dt2 + dw2*t2;
+                                        double dpsi2_w = w2_w*dt2_w + dw2_w*t2_w;
                                         for (size_t ii = 0; ii < nx; ii++)
                                         {
-                                            double w1 = phi1->weightFunction(-1);
+                                            double w1_w = phi1->weightFunction(-1);
                                             double xW = xw(jj) + (1 - x1_gl_w(ii))/(1 + x1_gl_w(ii))/2;
                                             double zW = zw(jj) + (1 - x1_gl_w(ii))/(1 + x1_gl_w(ii))*tan(alpha)/2;
                                             double dxdx1 =-1/pow(1 + x1_gl_w(ii), 2);
@@ -1548,15 +1582,15 @@ void Wing::aerodynamicMatrix()
                                             double e = e_11*e_22 - pow(e_12, 2);
                                             for (size_t p = 0; p < nx; p++)
                                             {
-                                                double t1 = phi1->left(p);
-                                                double psi1 = w1*t1;
+                                                double t1_w = phi1->left(p);
+                                                double psi1_w = w1_w*t1_w;
                                                 for (size_t j = j_min; j < j_max; j++)
                                                     for (size_t i = i_min; i < i_max; i++)
                                                     {
                                                         size_t k = i + j*nx;
                                                         arma::vec::fixed<3> r = {xW - xC(i, j), yw(jj) - yC(i, j), zW - zC(i, j)};
                                                         double r3 = pow(norm(r), 3);
-                                                        double dmudxi = psi1*dpsi2;
+                                                        double dmudxi = psi1_w * dpsi2_w;
                                                         double sqrt_A = sqrt(e + e_22*pow(dzdx1, 2) - 2*e_12*dzdx1*dzdx2(jj) + e_11*pow(dzdx2(jj), 2));
                                                         arma::vec::fixed<3> n_W = arma::vec::fixed<3>({-dzdx1*dydx2(jj),
                                                                                                         dzdx1*dxdx2(jj)-dxdx1*dzdx2(jj),
@@ -1571,11 +1605,11 @@ void Wing::aerodynamicMatrix()
                                                     }
                                             }
                                         }
-                                        std::swap(t2, t2p1);
-                                        phi2->next(q, x2_gl_w(jj), t2, t2p1);
+                                        std::swap(t2_w, t2p1_w);
+                                        phi2->next(q, x2_gl_w(jj), t2_w, t2p1_w);
 
-                                        std::swap(dt2, dt2p1);
-                                        phi2->nextDerivative(q, x2_gl_w(jj), t2, dt2, dt2p1);
+                                        std::swap(dt2_w, dt2p1_w);
+                                        phi2->nextDerivative(q, x2_gl_w(jj), t2_w, dt2_w, dt2p1_w);
                                     }
                                 }
                             }
