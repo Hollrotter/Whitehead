@@ -149,7 +149,7 @@ private:
     void init();
     arma::mat calculateNormal();
     arma::vec externalContour(double, double, double, double, double, double, arma::vec);
-    std::pair<arma::mat, arma::mat> externalContour(double, double, double, double, double, double);
+    std::tuple<arma::mat, arma::mat, arma::mat> externalContour(double, double, double, double, double, double);
     void integralRightLinear(size_t, size_t, size_t, size_t, double);
     void integralLeftLinear(size_t, size_t, size_t, size_t, double);
     void integralUpperLinear(size_t, size_t, size_t, size_t, double);

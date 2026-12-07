@@ -15,10 +15,11 @@ arma::vec Wing::externalContour(double x_min, double x_max, double y_min, double
     return rho;
 }
 
-std::pair<arma::mat, arma::mat> Wing::externalContour(double x_min, double x_max, double y_min, double y_max, double eta_1, double eta_2)
+std::tuple<arma::mat, arma::mat, arma::mat> Wing::externalContour(double x_min, double x_max, double y_min, double y_max, double eta_1, double eta_2)
 {
-    arma::mat theta(n_theta, 4, arma::fill::zeros);
-    arma::mat   rho(n_theta, 4, arma::fill::zeros);
+    arma::mat  theta(n_theta, 4, arma::fill::none);
+    arma::mat    rho(n_theta, 4, arma::fill::none);
+    arma::mat weight(n_theta, 4, arma::fill::none);
 
     double theta_1 = atan((y_max-eta_2)/(x_max-eta_1));
     double theta_2 = atan((eta_1-x_min)/(y_max-eta_2)) + 0.5*arma::datum::pi;
@@ -38,9 +39,14 @@ std::pair<arma::mat, arma::mat> Wing::externalContour(double x_min, double x_max
         rho(n, 1) = (y_max - eta_2)/cos(theta(n, 1)-0.5*arma::datum::pi);
         rho(n, 2) = (eta_1 - x_min)/cos(theta(n, 2)-    arma::datum::pi);
         rho(n, 3) = (eta_2 - y_min)/cos(theta(n, 3)-1.5*arma::datum::pi);
+
+        weight(n, 0) = gl.weight * (theta_1 - theta_4+arma::datum::tau)/2;
+        weight(n, 1) = gl.weight * (theta_2 - theta_1)/2;
+        weight(n, 2) = gl.weight * (theta_3 - theta_2)/2;
+        weight(n, 3) = gl.weight * (theta_4 - theta_3)/2;
     }
 
-    return {theta, rho};
+    return {theta, rho, weight};
 }
 
 /**
@@ -130,7 +136,7 @@ void Wing::aerodynamicMatrix()
                     arma::vec::fixed<2> d2Xdxi_1dxi_2 = {dJ11dxi_2(i, j), dJ22dxi_1(i, j)};
                     arma::vec::fixed<2> d2Xdxi_22     = {dJ12dxi_2(i, j), dJ22dxi_2(i, j)};
 
-                    auto [theta, rho_tilde] = externalContour(x_left(i), x_right(i), y_lower(j), y_upper(j), xi_1(i), xi_2(j));
+                    auto [theta, rho_tilde, weight] = externalContour(x_left(i), x_right(i), y_lower(j), y_upper(j), xi_1(i), xi_2(j));
                     arma::cube cT(n_theta, 4, std::max({nx, ny, phi1->m, phi2->m})+1, arma::fill::none);
                     arma::cube sT(n_theta, 4, std::max({nx, ny, phi1->m, phi2->m})+1, arma::fill::none);
                     cT.slice(0).fill(1);
@@ -212,7 +218,6 @@ void Wing::aerodynamicMatrix()
                                 arma::mat gammay = J21(i, j)*dmudxi_2 - J22(i, j)*dmudxi_1;
                                 for (size_t n = 0; n < n_theta; n++)
                                 {
-                                    fastgl::QuadPair gl = fastgl::GLPair(n_theta, n+1);
                                     arma::vec::fixed<2> A_t = dXdxi_1*cT(n, quarter, 1) + dXdxi_2*sT(n, quarter, 1);
                                     arma::vec::fixed<2> B_t = d2Xdxi_12*cT(n, quarter, 2)/2 + d2Xdxi_1dxi_2*cT(n, quarter, 1)*sT(n, quarter, 1) + d2Xdxi_22*sT(n, quarter, 2)/2;
                                     double C_t = dot(A_t, B_t);
@@ -225,17 +230,17 @@ void Wing::aerodynamicMatrix()
                                     double F_1 = gammax(n, 0)*C1(1) - gammay(n, 0)*C1(0);
                                     double F_2 = gammax(n, 0)*C2(1) - gammay(n, 0)*C2(0);
                                     double F_3 = gammax(n, 0)*C3(1) - gammay(n, 0)*C3(0);
-                                    A(k, p+q*nx) += gl.weight*F_1*log(rho_tilde(n, quarter)*A_abs);
-                                    A(k, p+q*nx) += gl.weight*F_2*rho_tilde(n, quarter);
-                                    A(k, p+q*nx) += gl.weight*F_3*pow(rho_tilde(n, quarter), 2)/2;
+                                    A(k, p+q*nx) += weight(n, quarter)*F_1*log(rho_tilde(n, quarter)*A_abs);
+                                    A(k, p+q*nx) += weight(n, quarter)*F_2*rho_tilde(n, quarter);
+                                    A(k, p+q*nx) += weight(n, quarter)*F_3*pow(rho_tilde(n, quarter), 2)/2;
                                     for (size_t ii = 1; ii < dmudxi_1.n_cols; ii++)
                                     {
                                         F_1 = gammax(n, ii)*C1(1) - gammay(n, ii)*C1(0);
                                         F_2 = gammax(n, ii)*C2(1) - gammay(n, ii)*C2(0);
                                         F_3 = gammax(n, ii)*C3(1) - gammay(n, ii)*C3(0);
-                                        A(k, p+q*nx) += gl.weight*F_1*pow(rho_tilde(n, quarter), ii)/ii;
-                                        A(k, p+q*nx) += gl.weight*F_2*pow(rho_tilde(n, quarter), ii+1)/(ii+1);
-                                        A(k, p+q*nx) += gl.weight*F_3*pow(rho_tilde(n, quarter), ii+2)/(ii+2);
+                                        A(k, p+q*nx) += weight(n, quarter)*F_1*pow(rho_tilde(n, quarter), ii)/ii;
+                                        A(k, p+q*nx) += weight(n, quarter)*F_2*pow(rho_tilde(n, quarter), ii+1)/(ii+1);
+                                        A(k, p+q*nx) += weight(n, quarter)*F_3*pow(rho_tilde(n, quarter), ii+2)/(ii+2);
                                     }
                                 }
                             }
@@ -761,7 +766,7 @@ void Wing::aerodynamicMatrix()
                     arma::vec::fixed<3> d2Xdxi_1dxi_2 = {dJ11dxi_2(i, j), dJ22dxi_1(i, j), d2zdxi_1dxi_2(i, j)};
                     arma::vec::fixed<3> d2Xdxi_22     = {dJ12dxi_2(i, j), dJ22dxi_2(i, j), d2zdxi_22(i, j)};
                     
-                    auto [theta, rho_tilde] = externalContour(x_left(i), x_right(i), y_lower(j), y_upper(j), xi_1(i), xi_2(j));
+                    auto [theta, rho_tilde, weight] = externalContour(x_left(i), x_right(i), y_lower(j), y_upper(j), xi_1(i), xi_2(j));
                     arma::cube cT(n_theta, 4, std::max({nx, ny, phi1->m, phi2->m})+1, arma::fill::none);
                     arma::cube sT(n_theta, 4, std::max({nx, ny, phi1->m, phi2->m})+1, arma::fill::none);
                     cT.slice(0).fill(1);
@@ -848,7 +853,6 @@ void Wing::aerodynamicMatrix()
                                 arma::vec::fixed<3> q_mu;
                                 for (size_t n = 0; n < n_theta; n++)
                                 {
-                                    fastgl::QuadPair gl = fastgl::GLPair(n_theta, n+1);
                                     arma::vec::fixed<3> A_t = dXdxi_1*cT(n, quarter, 1) + dXdxi_2*sT(n, quarter, 1);
                                     arma::vec::fixed<3> B_t = d2Xdxi_12*cT(n, quarter, 2)/2 + d2Xdxi_1dxi_2*cT(n, quarter, 1)*sT(n, quarter, 1) + d2Xdxi_22*sT(n, quarter, 2)/2;
                                     double C_t  = dot(A_t, B_t);
@@ -864,9 +868,9 @@ void Wing::aerodynamicMatrix()
                                     arma::vec::fixed<3> F_1 = cross(gamma_0, C1);
                                     arma::vec::fixed<3> F_2 = cross(gamma_0, C2);
                                     arma::vec::fixed<3> F_3 = cross(gamma_0, C3);
-                                    q_mu += gl.weight*F_1*log(rho_tilde(n, quarter)*A_abs);
-                                    q_mu += gl.weight*F_2*rho_tilde(n, quarter);
-                                    q_mu += gl.weight*F_3*pow(rho_tilde(n, quarter), 2)/2;
+                                    q_mu += weight(n, quarter)*F_1*log(rho_tilde(n, quarter)*A_abs);
+                                    q_mu += weight(n, quarter)*F_2*rho_tilde(n, quarter);
+                                    q_mu += weight(n, quarter)*F_3*pow(rho_tilde(n, quarter), 2)/2;
                                     for (size_t ii = 1; ii < dmudxi_1.n_cols; ii++)
                                     {
                                         gamma_0 = {dmudy(n, ii)*nC(k, 2) - dmudz(n, ii)*nC(k, 1),
@@ -875,9 +879,9 @@ void Wing::aerodynamicMatrix()
                                         F_1 = cross(gamma_0, C1);
                                         F_2 = cross(gamma_0, C2);
                                         F_3 = cross(gamma_0, C3);
-                                        q_mu += gl.weight*F_1*pow(rho_tilde(n, quarter), ii)/ii;
-                                        q_mu += gl.weight*F_2*pow(rho_tilde(n, quarter), ii+1)/(ii+1);
-                                        q_mu += gl.weight*F_3*pow(rho_tilde(n, quarter), ii+2)/(ii+2);
+                                        q_mu += weight(n, quarter)*F_1*pow(rho_tilde(n, quarter), ii)/ii;
+                                        q_mu += weight(n, quarter)*F_2*pow(rho_tilde(n, quarter), ii+1)/(ii+1);
+                                        q_mu += weight(n, quarter)*F_3*pow(rho_tilde(n, quarter), ii+2)/(ii+2);
                                     }
                                 }
                                 A(k, p+q*nx) += dot(q_mu, nC.row(k));
