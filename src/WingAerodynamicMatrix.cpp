@@ -246,63 +246,63 @@ void Wing::aerodynamicMatrix()
                             }
                     size_t c = 1;
                     if (x_left(i) == -1. && x_right(i) < 1. && y_lower(j) == -1. && y_upper(j) == 1.)
-                        integralRightLinear(i, j, c*std::ceil((1-x_right(i))/2*nx), c*ny, x_right(i));
+                        integralRight(i, j, c*std::ceil((1-x_right(i))/2*nx), c*ny, x_right(i));
                     else if (x_left(i)  > -1. && x_right(i) == 1. && y_lower(j) == -1. && y_upper(j) == 1.)
-                        integralLeftLinear(i, j, c*std::ceil((x_left(i)+1) /2*nx), c*ny, x_left(i));
+                        integralLeft(i, j, c*std::ceil((x_left(i)+1) /2*nx), c*ny, x_left(i));
                     else if (x_left(i) == -1. && x_right(i) == 1. && y_lower(j) == -1. &&  y_upper(j) < 1.)
-                        integralUpperLinear(i, j, c*nx, c*std::ceil((1-y_upper(j))/2*ny), y_upper(j));
+                        integralUpper(i, j, c*nx, c*std::ceil((1-y_upper(j))/2*ny), y_upper(j));
                     else if (x_left(i) == -1. && x_right(i) == 1. && y_lower(j) >  -1. && y_upper(j) == 1.)
-                        integralLowerLinear(i, j, c*nx, c*std::ceil((y_lower(j)+1)/2*ny), y_lower(j));
+                        integralLower(i, j, c*nx, c*std::ceil((y_lower(j)+1)/2*ny), y_lower(j));
                     else if (x_left(i) == -1. && y_lower(j) == -1.)
                     {
-                        integralUpperLinear(i, j, c*nx, c*std::ceil((1-y_upper(j))/2*ny), y_upper(j));
-                        integralLowerRightLinear(i, j, c*std::ceil((1-x_right(i))/2*nx), c*std::ceil((y_upper(j)+1)/2*ny), x_right(i), y_upper(j));
+                        integralUpper(i, j, c*nx, c*std::ceil((1-y_upper(j))/2*ny), y_upper(j));
+                        integralLowerRight(i, j, c*std::ceil((1-x_right(i))/2*nx), c*std::ceil((y_upper(j)+1)/2*ny), x_right(i), y_upper(j));
                     }
                     else if (x_left(i) == -1. && y_upper(j) == 1.)
                     {
-                        integralLowerLeftLinear(i, j, c*std::ceil((x_right(i)+1)/2*nx), c*std::ceil((y_lower(j)+1)/2*ny), x_right(i), y_lower(j));
-                        integralRightLinear(i, j, c*std::ceil((1-x_right(i))/2*nx), c*ny, x_right(i));
+                        integralLowerLeft(i, j, c*std::ceil((x_right(i)+1)/2*nx), c*std::ceil((y_lower(j)+1)/2*ny), x_right(i), y_lower(j));
+                        integralRight(i, j, c*std::ceil((1-x_right(i))/2*nx), c*ny, x_right(i));
                     }
                     else if (x_right(i) == 1. && y_lower(j) == -1.)
                     {
-                        integralUpperRightLinear(i, j, c*std::ceil((1-x_left(i)) /2*nx), c*std::ceil((1-y_upper(j))/2*ny), x_left(i),  y_upper(j));
-                        integralLeftLinear(i, j, c*std::ceil((x_left(i)+1) /2*nx), c*ny, x_left(i));
+                        integralUpperRight(i, j, c*std::ceil((1-x_left(i)) /2*nx), c*std::ceil((1-y_upper(j))/2*ny), x_left(i),  y_upper(j));
+                        integralLeft(i, j, c*std::ceil((x_left(i)+1) /2*nx), c*ny, x_left(i));
                     }
                     else if (x_right(i) == 1. && y_upper(j) == 1.)
                     {
-                        integralUpperLeftLinear(i, j, c*std::ceil((x_left(i)+1) /2*nx), c*std::ceil((1-y_lower(j))/2*ny), x_left(i),  y_lower(j));
-                        integralLowerLinear(i, j, c*nx, c*std::ceil((y_lower(j)+1)/2*ny), y_lower(j));
+                        integralUpperLeft(i, j, c*std::ceil((x_left(i)+1) /2*nx), c*std::ceil((1-y_lower(j))/2*ny), x_left(i),  y_lower(j));
+                        integralLower(i, j, c*nx, c*std::ceil((y_lower(j)+1)/2*ny), y_lower(j));
                     }
                     else if (x_left(i) == -1.)
                     {
-                        integralUpperLinear(i, j, c*nx, c*std::ceil((1-y_upper(j))/2*ny), y_upper(j));
-                        integralLowerLeftLinear(i, j, c*std::ceil((x_right(i)+1)/2*nx), c*std::ceil((y_lower(j)+1)/2*ny), x_right(i), y_lower(j));
-                        integralLowerRightLinear(i, j, c*std::ceil((1-x_right(i))/2*nx), c*std::ceil((y_upper(j)+1)/2*ny), x_right(i), y_upper(j));
+                        integralUpper(i, j, c*nx, c*std::ceil((1-y_upper(j))/2*ny), y_upper(j));
+                        integralLowerLeft(i, j, c*std::ceil((x_right(i)+1)/2*nx), c*std::ceil((y_lower(j)+1)/2*ny), x_right(i), y_lower(j));
+                        integralLowerRight(i, j, c*std::ceil((1-x_right(i))/2*nx), c*std::ceil((y_upper(j)+1)/2*ny), x_right(i), y_upper(j));
                     }
                     else if (x_right(i) == 1.)
                     {
-                        integralUpperRightLinear(i, j, c*std::ceil((1-x_left(i)) /2*nx), c*std::ceil((1-y_upper(j))/2*ny), x_left(i),  y_upper(j));
-                        integralUpperLeftLinear(i, j, c*std::ceil((x_left(i)+1) /2*nx), c*std::ceil((1-y_lower(j))/2*ny), x_left(i),  y_lower(j));
-                        integralLowerLinear(i, j, c*nx, c*std::ceil((y_lower(j)+1)/2*ny), y_lower(j));
+                        integralUpperRight(i, j, c*std::ceil((1-x_left(i)) /2*nx), c*std::ceil((1-y_upper(j))/2*ny), x_left(i),  y_upper(j));
+                        integralUpperLeft(i, j, c*std::ceil((x_left(i)+1) /2*nx), c*std::ceil((1-y_lower(j))/2*ny), x_left(i),  y_lower(j));
+                        integralLower(i, j, c*nx, c*std::ceil((y_lower(j)+1)/2*ny), y_lower(j));
                     }
                     else if (y_lower(j) == -1.)
                     {
-                        integralUpperRightLinear(i, j, c*std::ceil((1-x_left(i)) /2*nx), c*std::ceil((1-y_upper(j))/2*ny), x_left(i),  y_upper(j));
-                        integralLeftLinear(i, j, c*std::ceil((x_left(i)+1) /2*nx), c*ny, x_left(i));
-                        integralLowerRightLinear(i, j, c*std::ceil((1-x_right(i))/2*nx), c*std::ceil((y_upper(j)+1)/2*ny), x_right(i), y_upper(j));
+                        integralUpperRight(i, j, c*std::ceil((1-x_left(i)) /2*nx), c*std::ceil((1-y_upper(j))/2*ny), x_left(i),  y_upper(j));
+                        integralLeft(i, j, c*std::ceil((x_left(i)+1) /2*nx), c*ny, x_left(i));
+                        integralLowerRight(i, j, c*std::ceil((1-x_right(i))/2*nx), c*std::ceil((y_upper(j)+1)/2*ny), x_right(i), y_upper(j));
                     }
                     else if (y_upper(j) == 1.)
                     {
-                        integralUpperLeftLinear(i, j, c*std::ceil((x_left(i)+1) /2*nx), c*std::ceil((1-y_lower(j))/2*ny), x_left(i),  y_lower(j));
-                        integralLowerLeftLinear(i, j, c*std::ceil((x_right(i)+1)/2*nx), c*std::ceil((y_lower(j)+1)/2*ny), x_right(i), y_lower(j));
-                        integralRightLinear(i, j, c*std::ceil((1-x_right(i))/2*nx), c*ny, x_right(i));
+                        integralUpperLeft(i, j, c*std::ceil((x_left(i)+1) /2*nx), c*std::ceil((1-y_lower(j))/2*ny), x_left(i),  y_lower(j));
+                        integralLowerLeft(i, j, c*std::ceil((x_right(i)+1)/2*nx), c*std::ceil((y_lower(j)+1)/2*ny), x_right(i), y_lower(j));
+                        integralRight(i, j, c*std::ceil((1-x_right(i))/2*nx), c*ny, x_right(i));
                     }
                     else
                     {
-                        integralUpperRightLinear(i, j, c*std::ceil((1-x_left(i)) /2*nx), c*std::ceil((1-y_upper(j))/2*ny), x_left(i),  y_upper(j));
-                        integralUpperLeftLinear(i, j, c*std::ceil((x_left(i)+1) /2*nx), c*std::ceil((1-y_lower(j))/2*ny), x_left(i),  y_lower(j));
-                        integralLowerLeftLinear(i, j, c*std::ceil((x_right(i)+1)/2*nx), c*std::ceil((y_lower(j)+1)/2*ny), x_right(i), y_lower(j));
-                        integralLowerRightLinear(i, j, c*std::ceil((1-x_right(i))/2*nx), c*std::ceil((y_upper(j)+1)/2*ny), x_right(i), y_upper(j));
+                        integralUpperRight(i, j, c*std::ceil((1-x_left(i)) /2*nx), c*std::ceil((1-y_upper(j))/2*ny), x_left(i),  y_upper(j));
+                        integralUpperLeft(i, j, c*std::ceil((x_left(i)+1) /2*nx), c*std::ceil((1-y_lower(j))/2*ny), x_left(i),  y_lower(j));
+                        integralLowerLeft(i, j, c*std::ceil((x_right(i)+1)/2*nx), c*std::ceil((y_lower(j)+1)/2*ny), x_right(i), y_lower(j));
+                        integralLowerRight(i, j, c*std::ceil((1-x_right(i))/2*nx), c*std::ceil((y_upper(j)+1)/2*ny), x_right(i), y_upper(j));
                     }
                 }
             for (const Wake* w:wakes)
@@ -888,63 +888,63 @@ void Wing::aerodynamicMatrix()
                             }
                     size_t c = 1;
                     if (x_left(i) == -1. && x_right(i) < 1. && y_lower(j) == -1. && y_upper(j) == 1.)
-                        integralRightNonlinear(i, j, c*std::ceil((1-x_right(i))/2*nx), c*ny, x_right(i));
+                        integralRight(i, j, c*std::ceil((1-x_right(i))/2*nx), c*ny, x_right(i));
                     else if (x_left(i)  > -1. && x_right(i) == 1. && y_lower(j) == -1. && y_upper(j) == 1.)
-                        integralLeftNonlinear(i, j, c*std::ceil((x_left(i)+1) /2*nx), c*ny, x_left(i));
+                        integralLeft(i, j, c*std::ceil((x_left(i)+1) /2*nx), c*ny, x_left(i));
                     else if (x_left(i) == -1. && x_right(i) == 1. && y_lower(j) == -1. &&  y_upper(j) < 1.)
-                        integralUpperNonlinear(i, j, c*nx, c*std::ceil((1-y_upper(j))/2*ny), y_upper(j));
+                        integralUpper(i, j, c*nx, c*std::ceil((1-y_upper(j))/2*ny), y_upper(j));
                     else if (x_left(i) == -1. && x_right(i) == 1. && y_lower(j) >  -1. && y_upper(j) == 1.)
-                        integralLowerNonlinear(i, j, c*nx, c*std::ceil((y_lower(j)+1)/2*ny), y_lower(j));
+                        integralLower(i, j, c*nx, c*std::ceil((y_lower(j)+1)/2*ny), y_lower(j));
                     else if (x_left(i) == -1. && y_lower(j) == -1.)
                     {
-                        integralUpperNonlinear(i, j, c*nx, c*std::ceil((1-y_upper(j))/2*ny), y_upper(j));
-                        integralLowerRightNonlinear(i, j, c*std::ceil((1-x_right(i))/2*nx), c*std::ceil((y_upper(j)+1)/2*ny), x_right(i), y_upper(j));
+                        integralUpper(i, j, c*nx, c*std::ceil((1-y_upper(j))/2*ny), y_upper(j));
+                        integralLowerRight(i, j, c*std::ceil((1-x_right(i))/2*nx), c*std::ceil((y_upper(j)+1)/2*ny), x_right(i), y_upper(j));
                     }
                     else if (x_left(i) == -1. && y_upper(j) == 1.)
                     {
-                        integralLowerLeftNonlinear(i, j, c*std::ceil((x_right(i)+1)/2*nx), c*std::ceil((y_lower(j)+1)/2*ny), x_right(i), y_lower(j));
-                        integralRightNonlinear(i, j, c*std::ceil((1-x_right(i))/2*nx), c*ny, x_right(i));
+                        integralLowerLeft(i, j, c*std::ceil((x_right(i)+1)/2*nx), c*std::ceil((y_lower(j)+1)/2*ny), x_right(i), y_lower(j));
+                        integralRight(i, j, c*std::ceil((1-x_right(i))/2*nx), c*ny, x_right(i));
                     }
                     else if (x_right(i) == 1. && y_lower(j) == -1.)
                     {
-                        integralUpperRightNonlinear(i, j, c*std::ceil((1-x_left(i)) /2*nx), c*std::ceil((1-y_upper(j))/2*ny), x_left(i),  y_upper(j));
-                        integralLeftNonlinear(i, j, c*std::ceil((x_left(i)+1) /2*nx), c*ny, x_left(i));
+                        integralUpperRight(i, j, c*std::ceil((1-x_left(i)) /2*nx), c*std::ceil((1-y_upper(j))/2*ny), x_left(i),  y_upper(j));
+                        integralLeft(i, j, c*std::ceil((x_left(i)+1) /2*nx), c*ny, x_left(i));
                     }
                     else if (x_right(i) == 1. && y_upper(j) == 1.)
                     {
-                        integralUpperLeftNonlinear(i, j, c*std::ceil((x_left(i)+1) /2*nx), c*std::ceil((1-y_lower(j))/2*ny), x_left(i),  y_lower(j));
-                        integralLowerNonlinear(i, j, c*nx, c*std::ceil((y_lower(j)+1)/2*ny), y_lower(j));
+                        integralUpperLeft(i, j, c*std::ceil((x_left(i)+1) /2*nx), c*std::ceil((1-y_lower(j))/2*ny), x_left(i),  y_lower(j));
+                        integralLower(i, j, c*nx, c*std::ceil((y_lower(j)+1)/2*ny), y_lower(j));
                     }
                     else if (x_left(i) == -1.)
                     {
-                        integralUpperNonlinear(i, j, c*nx, c*std::ceil((1-y_upper(j))/2*ny), y_upper(j));
-                        integralLowerLeftNonlinear(i, j, c*std::ceil((x_right(i)+1)/2*nx), c*std::ceil((y_lower(j)+1)/2*ny), x_right(i), y_lower(j));
-                        integralLowerRightNonlinear(i, j, c*std::ceil((1-x_right(i))/2*nx), c*std::ceil((y_upper(j)+1)/2*ny), x_right(i), y_upper(j));
+                        integralUpper(i, j, c*nx, c*std::ceil((1-y_upper(j))/2*ny), y_upper(j));
+                        integralLowerLeft(i, j, c*std::ceil((x_right(i)+1)/2*nx), c*std::ceil((y_lower(j)+1)/2*ny), x_right(i), y_lower(j));
+                        integralLowerRight(i, j, c*std::ceil((1-x_right(i))/2*nx), c*std::ceil((y_upper(j)+1)/2*ny), x_right(i), y_upper(j));
                     }
                     else if (x_right(i) == 1.)
                     {
-                        integralUpperRightNonlinear(i, j, c*std::ceil((1-x_left(i)) /2*nx), c*std::ceil((1-y_upper(j))/2*ny), x_left(i),  y_upper(j));
-                        integralUpperLeftNonlinear(i, j, c*std::ceil((x_left(i)+1) /2*nx), c*std::ceil((1-y_lower(j))/2*ny), x_left(i),  y_lower(j));
-                        integralLowerNonlinear(i, j, c*nx, c*std::ceil((y_lower(j)+1)/2*ny), y_lower(j));
+                        integralUpperRight(i, j, c*std::ceil((1-x_left(i)) /2*nx), c*std::ceil((1-y_upper(j))/2*ny), x_left(i),  y_upper(j));
+                        integralUpperLeft(i, j, c*std::ceil((x_left(i)+1) /2*nx), c*std::ceil((1-y_lower(j))/2*ny), x_left(i),  y_lower(j));
+                        integralLower(i, j, c*nx, c*std::ceil((y_lower(j)+1)/2*ny), y_lower(j));
                     }
                     else if (y_lower(j) == -1.)
                     {
-                        integralUpperRightNonlinear(i, j, c*std::ceil((1-x_left(i)) /2*nx), c*std::ceil((1-y_upper(j))/2*ny), x_left(i),  y_upper(j));
-                        integralLeftNonlinear(i, j, c*std::ceil((x_left(i)+1) /2*nx), c*ny, x_left(i));
-                        integralLowerRightNonlinear(i, j, c*std::ceil((1-x_right(i))/2*nx), c*std::ceil((y_upper(j)+1)/2*ny), x_right(i), y_upper(j));
+                        integralUpperRight(i, j, c*std::ceil((1-x_left(i)) /2*nx), c*std::ceil((1-y_upper(j))/2*ny), x_left(i),  y_upper(j));
+                        integralLeft(i, j, c*std::ceil((x_left(i)+1) /2*nx), c*ny, x_left(i));
+                        integralLowerRight(i, j, c*std::ceil((1-x_right(i))/2*nx), c*std::ceil((y_upper(j)+1)/2*ny), x_right(i), y_upper(j));
                     }
                     else if (y_upper(j) == 1.)
                     {
-                        integralUpperLeftNonlinear(i, j, c*std::ceil((x_left(i)+1) /2*nx), c*std::ceil((1-y_lower(j))/2*ny), x_left(i),  y_lower(j));
-                        integralLowerLeftNonlinear(i, j, c*std::ceil((x_right(i)+1)/2*nx), c*std::ceil((y_lower(j)+1)/2*ny), x_right(i), y_lower(j));
-                        integralRightNonlinear(i, j, c*std::ceil((1-x_right(i))/2*nx), c*ny, x_right(i));
+                        integralUpperLeft(i, j, c*std::ceil((x_left(i)+1) /2*nx), c*std::ceil((1-y_lower(j))/2*ny), x_left(i),  y_lower(j));
+                        integralLowerLeft(i, j, c*std::ceil((x_right(i)+1)/2*nx), c*std::ceil((y_lower(j)+1)/2*ny), x_right(i), y_lower(j));
+                        integralRight(i, j, c*std::ceil((1-x_right(i))/2*nx), c*ny, x_right(i));
                     }
                     else
                     {
-                        integralUpperRightNonlinear(i, j, c*std::ceil((1-x_left(i)) /2*nx), c*std::ceil((1-y_upper(j))/2*ny), x_left(i),  y_upper(j));
-                        integralUpperLeftNonlinear(i, j, c*std::ceil((x_left(i)+1) /2*nx), c*std::ceil((1-y_lower(j))/2*ny), x_left(i),  y_lower(j));
-                        integralLowerLeftNonlinear(i, j, c*std::ceil((x_right(i)+1)/2*nx), c*std::ceil((y_lower(j)+1)/2*ny), x_right(i), y_lower(j));
-                        integralLowerRightNonlinear(i, j, c*std::ceil((1-x_right(i))/2*nx), c*std::ceil((y_upper(j)+1)/2*ny), x_right(i), y_upper(j));
+                        integralUpperRight(i, j, c*std::ceil((1-x_left(i)) /2*nx), c*std::ceil((1-y_upper(j))/2*ny), x_left(i),  y_upper(j));
+                        integralUpperLeft(i, j, c*std::ceil((x_left(i)+1) /2*nx), c*std::ceil((1-y_lower(j))/2*ny), x_left(i),  y_lower(j));
+                        integralLowerLeft(i, j, c*std::ceil((x_right(i)+1)/2*nx), c*std::ceil((y_lower(j)+1)/2*ny), x_right(i), y_lower(j));
+                        integralLowerRight(i, j, c*std::ceil((1-x_right(i))/2*nx), c*std::ceil((y_upper(j)+1)/2*ny), x_right(i), y_upper(j));
                     }
                 }
             for (const Wake* w:wakes)

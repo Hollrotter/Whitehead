@@ -150,25 +150,17 @@ private:
     arma::mat calculateNormal();
     arma::vec externalContour(double, double, double, double, double, double, arma::vec);
     std::tuple<arma::mat, arma::mat, arma::mat> externalContour(double, double, double, double, double, double);
-    void integralRightLinear(size_t, size_t, size_t, size_t, double);
-    void integralLeftLinear(size_t, size_t, size_t, size_t, double);
-    void integralUpperLinear(size_t, size_t, size_t, size_t, double);
-    void integralLowerLinear(size_t, size_t, size_t, size_t, double);
-    void integralLowerRightLinear(size_t, size_t, size_t, size_t, double, double);
-    void integralLowerLeftLinear(size_t, size_t, size_t, size_t, double, double);
-    void integralUpperRightLinear(size_t, size_t, size_t, size_t, double, double);
-    void integralUpperLeftLinear(size_t, size_t, size_t, size_t, double, double);
+    void integralRight(size_t, size_t, size_t, size_t, double);
+    void integralLeft(size_t, size_t, size_t, size_t, double);
+    void integralUpper(size_t, size_t, size_t, size_t, double);
+    void integralLower(size_t, size_t, size_t, size_t, double);
+    void integralLowerRight(size_t, size_t, size_t, size_t, double, double);
+    void integralLowerLeft(size_t, size_t, size_t, size_t, double, double);
+    void integralUpperRight(size_t, size_t, size_t, size_t, double, double);
+    void integralUpperLeft(size_t, size_t, size_t, size_t, double, double);
     void integralLinearEval(size_t&, size_t&, size_t&, size_t&,
         arma::vec&, arma::vec&, arma::vec&, arma::vec&, arma::vec&, arma::vec&, arma::vec&, arma::vec&);
     void regularIntegralLinear(size_t, size_t, size_t, size_t, double, double, double, double);
-    void integralRightNonlinear(size_t, size_t, size_t, size_t, double);
-    void integralLeftNonlinear(size_t, size_t, size_t, size_t, double);
-    void integralUpperNonlinear(size_t, size_t, size_t, size_t, double);
-    void integralLowerNonlinear(size_t, size_t, size_t, size_t, double);
-    void integralLowerRightNonlinear(size_t, size_t, size_t, size_t, double, double);
-    void integralLowerLeftNonlinear(size_t, size_t, size_t, size_t, double, double);
-    void integralUpperRightNonlinear(size_t, size_t, size_t, size_t, double, double);
-    void integralUpperLeftNonlinear(size_t, size_t, size_t, size_t, double, double);
     void integralNonlinearEval(size_t&, size_t&, size_t&, size_t&,
         arma::vec&, arma::vec&, arma::vec&, arma::vec&, arma::vec&, arma::vec&, arma::vec&, arma::vec&);
     void regularIntegralNonlinear(size_t, size_t, size_t, size_t, double, double, double, double);
