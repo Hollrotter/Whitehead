@@ -1184,7 +1184,6 @@ void Wing::aerodynamicMatrix()
                                     arma::vec::fixed<3> e_1 = {dxdx1(ii), dydx1(ii), dzdx1(ii)};
                                     for (size_t jj = 0; jj < ny; jj++)
                                     {
-                                        double w2_w = phi2->weightFunction(1);
                                         double xW = xw(ii) + (1 + x2_gl_w(jj))/(1 - x2_gl_w(jj))/2;
                                         double zW = zw(ii) + (1 + x2_gl_w(jj))/(1 - x2_gl_w(jj))*tan(alpha)/2;
                                         double dxdx2 = 1/pow(1 - x2_gl_w(jj), 2);

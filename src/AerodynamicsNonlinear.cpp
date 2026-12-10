@@ -53,9 +53,8 @@ void Aerodynamics::nonlinear()
         auto [dx_gldx1, dx_gldx2, dy_gldx1, dy_gldx2] = Lagrange::TransfiniteQuadMetrics(x1_gl, x2_gl, wings[sD]->chi);
         arma::field<arma::mat> J_gl = {{dx_gldx1, dx_gldx2}, {dy_gldx1, dy_gldx2}};
         arma::cube e_c_gl = MetricCo(J_gl);
-        arma::cube ec_gl  = MetricContra(e_c_gl);
         arma::mat e_gl = e_c_gl.slice(0)%e_c_gl.slice(2) - pow(e_c_gl.slice(1), 2);
-        arma::mat sqrt_a = sqrt(e_gl%(1 + ec_gl.slice(0)%pow(dz_gldx1, 2) + 2*ec_gl.slice(1)%dz_gldx1%dz_gldx2 + ec_gl.slice(2)%pow(dz_gldx2, 2)));
+        arma::mat sqrt_a = sqrt(e_gl + e_c_gl.slice(0)%pow(dz_gldx1, 2) - 2*e_c_gl.slice(1)%dz_gldx1%dz_gldx2 + e_c_gl.slice(2)%pow(dz_gldx2, 2));
         arma::mat  T1(wings[sD]->nx, wings[sD]->nx, arma::fill::none);
         arma::mat dT1(wings[sD]->nx, wings[sD]->nx, arma::fill::none);
         T1.col(0)  = wings[sD]->phi1->constant(wings[sD]->nx);
@@ -134,20 +133,16 @@ void Aerodynamics::nonlinear()
                     y_gl     =-y_gl;
                     dy_gldx1 =-dy_gldx1;
                     dy_gldx2 =-dy_gldx2;
-                    arma::field<arma::mat> J_gl = {{dx_gldx1, dx_gldx2}, {dy_gldx1, dy_gldx2}};
-                    arma::cube e_c_gl = MetricCo(J_gl);
-                    arma::cube ec_gl  = MetricContra(e_c_gl);
-                    arma::mat e_gl = e_c_gl.slice(0)%e_c_gl.slice(2) - pow(e_c_gl.slice(1), 2);
-                    arma::mat sqrt_a = sqrt(e_gl%(1 + ec_gl.slice(0)%pow(dz_gldx1, 2) + 2*ec_gl.slice(1)%dz_gldx1%dz_gldx2 + ec_gl.slice(2)%pow(dz_gldx2, 2)));
-                    arma::mat xC = wings[tD]->xC;
-                    arma::mat yC = wings[tD]->yC;
-                    arma::mat zC = wings[tD]->zC;
+                    arma::field<arma::mat> J_gl_s = {{dx_gldx1, dx_gldx2}, {dy_gldx1, dy_gldx2}};
+                    arma::cube e_c_gl_s = MetricCo(J_gl_s);
+                    arma::mat e_gl_s = e_c_gl_s.slice(0)%e_c_gl_s.slice(2) - pow(e_c_gl_s.slice(1), 2);
+                    arma::mat sqrt_a_s = sqrt(e_gl_s + e_c_gl_s.slice(0)%pow(dz_gldx1, 2) - 2*e_c_gl_s.slice(1)%dz_gldx1%dz_gldx2 + e_c_gl_s.slice(2)%pow(dz_gldx2, 2));
                     for (size_t jj = 0; jj < wings[sD]->ny; jj++) // Loop over Legendre nodes 2-direction of source
                         for (size_t ii = 0; ii < wings[sD]->nx; ii++) // Loop over Legendre nodes 1-direction of source
                         {
                             arma::vec::fixed<3> n_gl = arma::vec::fixed<3>({dy_gldx1(ii, jj)*dz_gldx2(ii, jj)-dz_gldx1(ii, jj)*dy_gldx2(ii, jj),
                                                                             dz_gldx1(ii, jj)*dx_gldx2(ii, jj)-dx_gldx1(ii, jj)*dz_gldx2(ii, jj),
-                                                                            dx_gldx1(ii, jj)*dy_gldx2(ii, jj)-dy_gldx1(ii, jj)*dx_gldx2(ii, jj)})/sqrt_a(ii, jj);
+                                                                            dx_gldx1(ii, jj)*dy_gldx2(ii, jj)-dy_gldx1(ii, jj)*dx_gldx2(ii, jj)})/sqrt_a_s(ii, jj);
                             arma::mat::fixed<3, 2> J_red = {{dy_gldx2(ii, jj)*n_gl(2) - n_gl(1)*dz_gldx2(ii, jj),n_gl(1)*dz_gldx1(ii, jj) - dy_gldx1(ii, jj)*n_gl(2)},
                                                             {dz_gldx2(ii, jj)*n_gl(0) - n_gl(2)*dx_gldx2(ii, jj),n_gl(2)*dx_gldx1(ii, jj) - dz_gldx1(ii, jj)*n_gl(0)},
                                                             {dx_gldx2(ii, jj)*n_gl(1) - n_gl(0)*dy_gldx2(ii, jj),n_gl(0)*dy_gldx1(ii, jj) - dx_gldx1(ii, jj)*n_gl(1)}};
@@ -222,12 +217,12 @@ void Aerodynamics::nonlinear()
                                 arma::vec  w1_w = wings[sD]->phi1->weightFunction(x1_gl_w);
                                 arma::vec dw1_w = wings[sD]->phi1->weightFunctionDerivative(x1_gl_w);
                                 arma::mat dpsi1_w = w1_w%dT1_w + dw1_w%T1_w;
+                                double w2_w = wings[sD]->phi2->weightFunction(-1);
                                 for (size_t ii = 0; ii < wings[sD]->nx; ii++)
                                 {
                                     arma::vec::fixed<3> e_1 = {dxdx1(ii), dydx1(ii), dzdx1(ii)};
                                     for (size_t jj = 0; jj < wings[sD]->ny; jj++)
                                     {
-                                        double w2 = wings[sD]->phi2->weightFunction(-1);
                                         double xW = xw(ii) + (1 - x2_gl_w(jj))/(1 + x2_gl_w(jj))/2;
                                         double zW = zw(ii) + (1 - x2_gl_w(jj))/(1 + x2_gl_w(jj))*tan(wings[sD]->alpha)/2;
                                         double dxdx2 =-pow(1 + x2_gl_w(jj),-2);
@@ -247,8 +242,8 @@ void Aerodynamics::nonlinear()
                                                                       n_W(1)*dxdx2};
                                         for (size_t q = 0; q < wings[sD]->ny; q++)
                                         {
-                                            double t2 = wings[sD]->phi2->left(q);
-                                            double psi2 = w2*t2;
+                                            double t2_w = wings[sD]->phi2->left(q);
+                                            double psi2_w = w2_w*t2_w;
                                             for (size_t j = j_min; j < j_max; j++)
                                                 for (size_t i = i_min; i < i_max; i++)
                                                 {
@@ -257,7 +252,7 @@ void Aerodynamics::nonlinear()
                                                     double r3 = pow(norm(r), 3);
                                                     for (size_t p = 0; p < wings[sD]->nx; p++)
                                                     {
-                                                        double dmudxi = dpsi1(ii, p) * psi2;
+                                                        double dmudxi = dpsi1_w(ii, p) * psi2_w;
                                                         arma::vec::fixed<3> gradmu = J_red*dmudxi;
                                                         arma::vec::fixed<3> gamma_W = cross(gradmu, n_W);
                                                         arma::vec q_mu = gl_x_w[ii].weight * gl_y_w[jj].weight * cross(gamma_W, r)/r3;
@@ -276,7 +271,6 @@ void Aerodynamics::nonlinear()
                                         arma::vec::fixed<3> e_1 = {dxdx1(ii), dydx1(ii), dzdx1(ii)};
                                         for (size_t jj = 0; jj < wings[sD]->ny; jj++)
                                         {
-                                            double w2 = wings[sD]->phi2->weightFunction(-1);
                                             double xW = xw(ii) + (1 - x2_gl_w(jj))/(1 + x2_gl_w(jj))/2;
                                             double zW = zw(ii) + (1 - x2_gl_w(jj))/(1 + x2_gl_w(jj))*tan(wings[sD]->alpha)/2;
                                             double dxdx2 =-pow(1 + x2_gl_w(jj),-2);
@@ -296,8 +290,8 @@ void Aerodynamics::nonlinear()
                                                                           n_W(1)*dxdx2};
                                             for (size_t q = 0; q < wings[sD]->ny; q++)
                                             {
-                                                double t2 = wings[sD]->phi2->left(q);
-                                                double psi2 = w2*t2;
+                                                double t2_w = wings[sD]->phi2->left(q);
+                                                double psi2_w = w2_w*t2_w;
                                                 for (size_t j = j_min; j < j_max; j++)
                                                     for (size_t i = i_min; i < i_max; i++)
                                                     {
@@ -306,7 +300,7 @@ void Aerodynamics::nonlinear()
                                                         double r3 = pow(norm(r), 3);
                                                         for (size_t p = 0; p < wings[sD]->nx; p++)
                                                         {
-                                                            double dmudxi = dpsi1(ii, p) * psi2;
+                                                            double dmudxi = dpsi1_w(ii, p) * psi2_w;
                                                             arma::vec::fixed<3> gradmu = J_red*dmudxi;
                                                             arma::vec::fixed<3> gamma_W = cross(gradmu, n_W);
                                                             arma::vec q_mu = gl_x_w[ii].weight * gl_y_w[jj].weight * cross(gamma_W, r)/r3;
@@ -326,6 +320,7 @@ void Aerodynamics::nonlinear()
                                 arma::vec dxdx2 = T2_gauss *  dxdx2_gauss.row(wings[sD]->nx-1).t();
                                 arma::vec dydx2 = T2_gauss *  dydx2_gauss.row(wings[sD]->nx-1).t();
                                 arma::vec dzdx2 = T2_gauss *  dzdx2_gauss.row(wings[sD]->nx-1).t();
+                                double w1_w = wings[sD]->phi1->weightFunction(1);
                                 arma::mat  T2_w(wings[sD]->ny, wings[sD]->ny, arma::fill::none);
                                 arma::mat dT2_w(wings[sD]->ny, wings[sD]->ny, arma::fill::none);
                                 T2_w.col(0)  = wings[sD]->phi2->constant(wings[sD]->ny);
@@ -345,7 +340,6 @@ void Aerodynamics::nonlinear()
                                     arma::vec::fixed<3> e_2 = {dxdx2(jj), dydx2(jj), dzdx2(jj)};
                                     for (size_t ii = 0; ii < wings[sD]->nx; ii++)
                                     {
-                                        double w1 = wings[sD]->phi1->weightFunction(1);
                                         double xW = xw(jj) + (1 + x1_gl_w(ii))/(1 - x1_gl_w(ii))/2;
                                         double zW = zw(jj) + (1 + x1_gl_w(ii))/(1 - x1_gl_w(ii))*tan(wings[sD]->alpha)/2;
                                         double dxdx1 = 1/pow(1 - x1_gl_w(ii), 2);
@@ -365,8 +359,8 @@ void Aerodynamics::nonlinear()
                                                                     -dxdx1*n_W(1)};
                                         for (size_t p = 0; p < wings[sD]->nx; p++)
                                         {
-                                            double t1 = wings[sD]->phi1->right(p);
-                                            double psi1 = w1*t1;
+                                            double t1_w = wings[sD]->phi1->right(p);
+                                            double psi1_w = w1_w*t1_w;
                                             for (size_t j = j_min; j < j_max; j++)
                                                 for (size_t i = i_min; i < i_max; i++)
                                                 {
@@ -375,7 +369,7 @@ void Aerodynamics::nonlinear()
                                                     double r3 = pow(norm(r), 3);
                                                     for (size_t q = 0; q < wings[sD]->ny; q++)
                                                     {
-                                                        double dmudxi = psi1 * dpsi2(jj, q);
+                                                        double dmudxi = psi1_w * dpsi2_w(jj, q);
                                                         arma::vec::fixed<3> gradmu = J_red*dmudxi;
                                                         arma::vec::fixed<3> gamma_W = cross(gradmu, n_W);
                                                         arma::vec q_mu = gl_x_w[ii].weight * gl_y_w[jj].weight * cross(gamma_W, r)/r3;
@@ -394,7 +388,6 @@ void Aerodynamics::nonlinear()
                                         arma::vec::fixed<3> e_2 = {dxdx2(jj), dydx2(jj), dzdx2(jj)};
                                         for (size_t ii = 0; ii < wings[sD]->nx; ii++)
                                         {
-                                            double w1 = wings[sD]->phi1->weightFunction(1);
                                             double xW = xw(jj) + (1 + x1_gl_w(ii))/(1 - x1_gl_w(ii))/2;
                                             double zW = zw(jj) + (1 + x1_gl_w(ii))/(1 - x1_gl_w(ii))*tan(wings[sD]->alpha)/2;
                                             double dxdx1 = 1/pow(1 - x1_gl_w(ii), 2);
@@ -417,8 +410,8 @@ void Aerodynamics::nonlinear()
                                                                         -dxdx1*n_W(1)};
                                             for (size_t p = 0; p < wings[sD]->nx; p++)
                                             {
-                                                double t1 = wings[sD]->phi1->right(p);
-                                                double psi1 = w1*t1;
+                                                double t1_w = wings[sD]->phi1->right(p);
+                                                double psi1_w = w1_w*t1_w;
                                                 for (size_t j = j_min; j < j_max; j++)
                                                     for (size_t i = i_min; i < i_max; i++)
                                                     {
@@ -427,7 +420,7 @@ void Aerodynamics::nonlinear()
                                                         double r3 = pow(norm(r), 3);
                                                         for (size_t q = 0; q < wings[sD]->ny; q++)
                                                         {
-                                                            double dmudxi = psi1 * dpsi2(jj, q);
+                                                            double dmudxi = psi1_w * dpsi2_w(jj, q);
                                                             arma::vec::fixed<3> gradmu = J_red*dmudxi;
                                                             arma::vec::fixed<3> gamma_W = cross(gradmu, n_W);
                                                             arma::vec q_mu = gl_x_w[ii].weight * gl_y_w[jj].weight * cross(gamma_W, r)/r3;
@@ -461,12 +454,12 @@ void Aerodynamics::nonlinear()
                                 arma::vec  w1_w = wings[sD]->phi1->weightFunction(x1_gl_w);
                                 arma::vec dw1_w = wings[sD]->phi1->weightFunctionDerivative(x1_gl_w);
                                 arma::mat dpsi1_w = w1_w%dT1_w + dw1_w%T1_w;
+                                double w2_w = wings[sD]->phi2->weightFunction(1);
                                 for (size_t ii = 0; ii < wings[sD]->nx; ii++)
                                 {
                                     arma::vec::fixed<3> e_1 = {dxdx1(ii), dydx1(ii), dzdx1(ii)};
                                     for (size_t jj = 0; jj < wings[sD]->ny; jj++)
                                     {
-                                        double w2 = wings[sD]->phi2->weightFunction(1);
                                         double xW = xw(ii) + (1 + x2_gl_w(jj))/(1 - x2_gl_w(jj))/2;
                                         double zW = zw(ii) + (1 + x2_gl_w(jj))/(1 - x2_gl_w(jj))*tan(wings[sD]->alpha)/2;
                                         double dxdx2 = 1/pow(1 - x2_gl_w(jj), 2);
@@ -486,8 +479,8 @@ void Aerodynamics::nonlinear()
                                                                       dxdx2*n_W(1)};
                                         for (size_t q = 0; q < wings[sD]->ny; q++)
                                         {
-                                            double t2 = wings[sD]->phi2->right(q);
-                                            double psi2 = w2*t2;
+                                            double t2_w = wings[sD]->phi2->right(q);
+                                            double psi2_w = w2_w*t2_w;
                                             for (size_t j = j_min; j < j_max; j++)
                                                 for (size_t i = i_min; i < i_max; i++)
                                                 {
@@ -496,7 +489,7 @@ void Aerodynamics::nonlinear()
                                                     double r3 = pow(norm(r), 3);
                                                     for (size_t p = 0; p < wings[sD]->nx; p++)
                                                     {
-                                                        double dmudxi = dpsi1(ii, p) * psi2;
+                                                        double dmudxi = dpsi1_w(ii, p) * psi2_w;
                                                         arma::vec::fixed<3> gradmu = J_red*dmudxi;
                                                         arma::vec::fixed<3> gamma_W = cross(gradmu, n_W);
                                                         arma::vec q_mu = gl_x_w[ii].weight * gl_y_w[jj].weight * cross(gamma_W, r)/r3;
@@ -515,7 +508,6 @@ void Aerodynamics::nonlinear()
                                         arma::vec::fixed<3> e_1 = {dxdx1(ii), dydx1(ii), dzdx1(ii)};
                                         for (size_t jj = 0; jj < wings[sD]->ny; jj++)
                                         {
-                                            double w2 = wings[sD]->phi2->weightFunction(1);
                                             double xW = xw(ii) + (1 + x2_gl_w(jj))/(1 - x2_gl_w(jj))/2;
                                             double zW = zw(ii) + (1 + x2_gl_w(jj))/(1 - x2_gl_w(jj))*tan(wings[sD]->alpha)/2;
                                             double dxdx2 = 1/pow(1 - x2_gl_w(jj), 2);
@@ -535,8 +527,8 @@ void Aerodynamics::nonlinear()
                                                                           dxdx2*n_W(1)};
                                             for (size_t q = 0; q < wings[sD]->ny; q++)
                                             {
-                                                double t2 = wings[sD]->phi2->right(q);
-                                                double psi2 = w2*t2;
+                                                double t2_w = wings[sD]->phi2->right(q);
+                                                double psi2_w = w2_w*t2_w;
                                                 for (size_t j = j_min; j < j_max; j++)
                                                     for (size_t i = i_min; i < i_max; i++)
                                                     {
@@ -545,7 +537,7 @@ void Aerodynamics::nonlinear()
                                                         double r3 = pow(norm(r), 3);
                                                         for (size_t p = 0; p < wings[sD]->nx; p++)
                                                         {
-                                                            double dmudxi = dpsi1(ii, p) * psi2;
+                                                            double dmudxi = dpsi1_w(ii, p) * psi2_w;
                                                             arma::vec::fixed<3> gradmu = J_red*dmudxi;
                                                             arma::vec::fixed<3> gamma_W = cross(gradmu, n_W);
                                                             arma::vec q_mu = gl_x_w[ii].weight * gl_y_w[jj].weight * cross(gamma_W, r)/r3;
@@ -565,6 +557,7 @@ void Aerodynamics::nonlinear()
                                 arma::vec dxdx2 = T2_gauss *  dxdx2_gauss.row(0).t();
                                 arma::vec dydx2 = T2_gauss *  dydx2_gauss.row(0).t();
                                 arma::vec dzdx2 = T2_gauss *  dzdx2_gauss.row(0).t();
+                                double w1_w = wings[sD]->phi1->weightFunction(-1);
                                 arma::mat  T2_w(wings[sD]->ny, wings[sD]->ny, arma::fill::none);
                                 arma::mat dT2_w(wings[sD]->ny, wings[sD]->ny, arma::fill::none);
                                 T2_w.col(0)  = wings[sD]->phi2->constant(wings[sD]->ny);
@@ -584,7 +577,6 @@ void Aerodynamics::nonlinear()
                                     arma::vec::fixed<3> e_2 = {dxdx2(jj), dydx2(jj), dzdx2(jj)};
                                     for (size_t ii = 0; ii < wings[sD]->nx; ii++)
                                     {
-                                        double w1 = wings[sD]->phi1->weightFunction(-1);
                                         double xW = xw(jj) + (1 - x1_gl_w(ii))/(1 + x1_gl_w(ii))/2;
                                         double zW = zw(jj) + (1 - x1_gl_w(ii))/(1 + x1_gl_w(ii))*tan(wings[sD]->alpha)/2;
                                         double dxdx1 =-1/pow(1 + x1_gl_w(ii), 2);
@@ -604,8 +596,8 @@ void Aerodynamics::nonlinear()
                                                                     -dxdx1*n_W(1)};
                                         for (size_t p = 0; p < wings[sD]->nx; p++)
                                         {
-                                            double t1 = wings[sD]->phi1->left(p);
-                                            double psi1 = w1*t1;
+                                            double t1_w = wings[sD]->phi1->left(p);
+                                            double psi1_w = w1_w*t1_w;
                                             for (size_t j = j_min; j < j_max; j++)
                                                 for (size_t i = i_min; i < i_max; i++)
                                                 {
@@ -614,7 +606,7 @@ void Aerodynamics::nonlinear()
                                                     double r3 = pow(norm(r), 3);
                                                     for (size_t q = 0; q < wings[sD]->ny; q++)
                                                     {
-                                                        double dmudxi = psi1 * dpsi2(jj, q);
+                                                        double dmudxi = psi1_w * dpsi2_w(jj, q);
                                                         arma::vec::fixed<3> gradmu = J_red*dmudxi;
                                                         arma::vec::fixed<3> gamma_W = cross(gradmu, n_W);
                                                         arma::vec q_mu = gl_x_w[ii].weight * gl_y_w[jj].weight * cross(gamma_W, r)/r3;
@@ -633,7 +625,6 @@ void Aerodynamics::nonlinear()
                                         arma::vec::fixed<3> e_2 = {dxdx2(jj), dydx2(jj), dzdx2(jj)};
                                         for (size_t ii = 0; ii < wings[sD]->nx; ii++)
                                         {
-                                            double w1 = wings[sD]->phi1->weightFunction(-1);
                                             double xW = xw(jj) + (1 - x1_gl_w(ii))/(1 + x1_gl_w(ii))/2;
                                             double zW = zw(jj) + (1 - x1_gl_w(ii))/(1 + x1_gl_w(ii))*tan(wings[sD]->alpha)/2;
                                             double dxdx1 =-1/pow(1 + x1_gl_w(ii), 2);
@@ -653,8 +644,8 @@ void Aerodynamics::nonlinear()
                                                                         -dxdx1*n_W(1)};
                                             for (size_t p = 0; p < wings[sD]->nx; p++)
                                             {
-                                                double t1 = wings[sD]->phi1->left(p);
-                                                double psi1 = w1*t1;
+                                                double t1_w = wings[sD]->phi1->left(p);
+                                                double psi1_w = w1_w*t1_w;
                                                 for (size_t j = j_min; j < j_max; j++)
                                                     for (size_t i = i_min; i < i_max; i++)
                                                     {
@@ -663,7 +654,7 @@ void Aerodynamics::nonlinear()
                                                         double r3 = pow(norm(r), 3);
                                                         for (size_t q = 0; q < wings[sD]->ny; q++)
                                                         {
-                                                            double dmudxi = psi1 * dpsi2(jj, q);
+                                                            double dmudxi = psi1_w * dpsi2(jj, q);
                                                             arma::vec::fixed<3> gradmu = J_red*dmudxi;
                                                             arma::vec::fixed<3> gamma_W = cross(gradmu, n_W);
                                                             arma::vec q_mu = gl_x_w[ii].weight * gl_y_w[jj].weight * cross(gamma_W, r)/r3;
