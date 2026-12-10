@@ -33,15 +33,12 @@ void Wing::integralNonlinearEval(size_t &i, size_t &j, size_t &n1, size_t &n2,
     arma::cube e_c_gl_0 = MetricCo(J0_gl);
     arma::cube e_c_gl_1 = MetricCo(J1_gl);
     arma::cube e_c_gl_2 = MetricCo(J2_gl);
-    arma::cube ec_gl_0  = MetricContra(e_c_gl_0);
-    arma::cube ec_gl_1  = MetricContra(e_c_gl_1);
-    arma::cube ec_gl_2  = MetricContra(e_c_gl_2);
     arma::mat e_gl_0 = e_c_gl_0.slice(0)%e_c_gl_0.slice(2) - pow(e_c_gl_0.slice(1), 2);
     arma::mat e_gl_1 = e_c_gl_1.slice(0)%e_c_gl_1.slice(2) - pow(e_c_gl_1.slice(1), 2);
     arma::mat e_gl_2 = e_c_gl_2.slice(0)%e_c_gl_2.slice(2) - pow(e_c_gl_2.slice(1), 2);
-    arma::mat sqrt_a0 = sqrt(e_gl_0%(1 + ec_gl_0.slice(0)%pow(dz_0_gldx1, 2) + 2*ec_gl_0.slice(1)%dz_0_gldx1%dz_0_gldx2 + ec_gl_0.slice(2)%pow(dz_0_gldx2, 2)));
-    arma::mat sqrt_a1 = sqrt(e_gl_1%(1 + ec_gl_1.slice(0)%pow(dz_1_gldx1, 2) + 2*ec_gl_1.slice(1)%dz_1_gldx1%dz_1_gldx2 + ec_gl_1.slice(2)%pow(dz_1_gldx2, 2)));
-    arma::mat sqrt_a2 = sqrt(e_gl_2%(1 + ec_gl_2.slice(0)%pow(dz_2_gldx1, 2) + 2*ec_gl_2.slice(1)%dz_2_gldx1%dz_2_gldx2 + ec_gl_2.slice(2)%pow(dz_2_gldx2, 2)));
+    arma::mat sqrt_a0 = sqrt(e_gl_0 + e_c_gl_0.slice(2)%pow(dz_0_gldx1, 2) - 2*e_c_gl_0.slice(1)%dz_0_gldx1%dz_0_gldx2 + e_c_gl_0.slice(0)%pow(dz_0_gldx2, 2));
+    arma::mat sqrt_a1 = sqrt(e_gl_1 + e_c_gl_1.slice(2)%pow(dz_1_gldx1, 2) - 2*e_c_gl_1.slice(1)%dz_1_gldx1%dz_1_gldx2 + e_c_gl_1.slice(0)%pow(dz_1_gldx2, 2));
+    arma::mat sqrt_a2 = sqrt(e_gl_2 + e_c_gl_2.slice(2)%pow(dz_2_gldx1, 2) - 2*e_c_gl_2.slice(1)%dz_2_gldx1%dz_2_gldx2 + e_c_gl_2.slice(0)%pow(dz_2_gldx2, 2));
     arma::vec cw1 = phi1->weightFunctionDerivativeFactor(dx1_gl);
     arma::vec cw2 = phi2->weightFunctionDerivativeFactor(dx2_gl);
     arma::mat  T1  (n1, nx, arma::fill::none);

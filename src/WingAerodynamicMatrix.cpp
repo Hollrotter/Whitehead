@@ -576,73 +576,87 @@ void Wing::aerodynamicMatrix()
                     }
             if (sym == Symmetry::y)
             {
-                std::vector<fastgl::QuadPair> gl_1(nx), gl_2(ny);
-                arma::vec x1_gl(nx, arma::fill::none), x2_gl(ny, arma::fill::none);
-                for (size_t ii = 0; ii < nx; ii++)
-                {
-                    gl_1[ii] = fastgl::GLPair(nx, ii+1);
-                    x1_gl(ii) =-gl_1[ii].x();
-                }
-                for (size_t jj = 0; jj < ny; jj++)
-                {
-                    gl_2[jj] = fastgl::GLPair(ny, jj+1);
-                    x2_gl(jj) =-gl_2[jj].x();
-                }
-                auto [x_gl, y_gl] = Lagrange::TransfiniteQuadMap(x1_gl, x2_gl, chi);
-                auto [dx_gldx1, dx_gldx2, dy_gldx1, dy_gldx2] = Lagrange::TransfiniteQuadMetrics(x1_gl, x2_gl, chi);
-                y_gl     =-y_gl;
-                dy_gldx1 =-dy_gldx1;
-                dy_gldx2 =-dy_gldx2;
-                arma::mat  T1(nx, nx, arma::fill::none);
-                arma::mat dT1(nx, nx, arma::fill::none);
+                arma::vec  x1_gl = phi1->xg;
+                arma::vec  w1_gl = phi1->wg;
+                arma::vec dx1_gl = phi1->dxg;
+                arma::vec dw1_gl = phi1->dwg;
+                arma::vec  x2_gl = phi2->xg;
+                arma::vec  w2_gl = phi2->wg;
+                arma::vec dx2_gl = phi2->dxg;
+                arma::vec dw2_gl = phi2->dwg;
+                auto [x_0_gl, y_0_gl] = Lagrange::TransfiniteQuadMap( x1_gl,  x2_gl, chi);
+                auto [x_1_gl, y_1_gl] = Lagrange::TransfiniteQuadMap(dx1_gl,  x2_gl, chi);
+                auto [x_2_gl, y_2_gl] = Lagrange::TransfiniteQuadMap( x1_gl, dx2_gl, chi);
+                auto [dx_0_gldx1, dx_0_gldx2, dy_0_gldx1, dy_0_gldx2] = Lagrange::TransfiniteQuadMetrics( x1_gl,  x2_gl, chi);
+                auto [dx_1_gldx1, dx_1_gldx2, dy_1_gldx1, dy_1_gldx2] = Lagrange::TransfiniteQuadMetrics(dx1_gl,  x2_gl, chi);
+                auto [dx_2_gldx1, dx_2_gldx2, dy_2_gldx1, dy_2_gldx2] = Lagrange::TransfiniteQuadMetrics( x1_gl, dx2_gl, chi);
+                y_0_gl     =-y_0_gl;
+                y_1_gl     =-y_1_gl;
+                y_2_gl     =-y_2_gl;
+                dy_0_gldx1 =-dy_0_gldx1;
+                dy_1_gldx1 =-dy_1_gldx1;
+                dy_2_gldx1 =-dy_2_gldx1;
+                dy_0_gldx2 =-dy_0_gldx2;
+                dy_1_gldx2 =-dy_1_gldx2;
+                dy_2_gldx2 =-dy_2_gldx2;
+                arma::vec cw1 = phi1->weightFunctionDerivativeFactor(dx1_gl);
+                arma::vec cw2 = phi2->weightFunctionDerivativeFactor(dx2_gl);
+                arma::mat T1  (nx, nx, arma::fill::none);
+                arma::mat T1_1(nx, nx, arma::fill::none);
+                arma::mat dT1 (nx, nx, arma::fill::none);
                 T1.col(0)   = phi1->constant(nx);
+                T1_1.col(0) = phi1->constant(nx);
                 dT1.col(0)  = phi1->constantDerivative(nx);
                 T1.col(1)   = phi1->linear(x1_gl);
+                T1_1.col(1) = phi1->linear(dx1_gl);
                 dT1.col(1)  = phi1->linearDerivative(nx);
                 for (size_t p = 1; p < nx-1; p++)
                 {
-                    phi1->next(p, x1_gl, T1);
+                    phi1->next(p,  x1_gl, T1);
+                    phi1->next(p, dx1_gl, T1_1);
                     phi1->nextDerivative(p, x1_gl, T1, dT1);
                 }
-                arma::mat  T2(ny, ny, arma::fill::none);
-                arma::mat dT2(ny, ny, arma::fill::none);
+                arma::mat T2  (ny, ny, arma::fill::none);
+                arma::mat T2_2(ny, ny, arma::fill::none);
+                arma::mat dT2 (ny, ny, arma::fill::none);
                 T2.col(0)   = phi2->constant(ny);
+                T2_2.col(0) = phi2->constant(ny);
                 dT2.col(0)  = phi2->constantDerivative(ny);
                 T2.col(1)   = phi2->linear(x2_gl);
+                T2_2.col(1) = phi2->linear(dx2_gl);
                 dT2.col(1)  = phi2->linearDerivative(ny);
                 for (size_t q = 1; q < ny-1; q++)
                 {
-                    phi2->next(q, x2_gl, T2);
+                    phi2->next(q,  x2_gl, T2);
+                    phi2->next(q, dx2_gl, T2_2);
                     phi2->nextDerivative(q, x2_gl, T2, dT2);
                 }
-                arma::vec  w1 = phi1->weightFunction(x1_gl);
-                arma::vec dw1 = phi1->weightFunctionDerivative(x1_gl);
-                arma::vec  w2 = phi2->weightFunction(x2_gl);
-                arma::vec dw2 = phi2->weightFunctionDerivative(x2_gl);
-                arma::mat  psi1 = w1% T1;
-                arma::mat dpsi1 = w1%dT1 + dw1%T1;
-                arma::mat  psi2 = w2% T2;
-                arma::mat dpsi2 = w2%dT2 + dw2%T2;
                 #pragma omp parallel for default(shared)
                 for (size_t j = j_min; j < j_max; j++) // Loop over Collocation Points in 2-direction
                     for (size_t i = i_min; i < i_max; i++) // Loop over Collocation Points in 1-direction
                         for (size_t jj = 0; jj < ny; jj++)
                             for (size_t ii = 0; ii < nx; ii++)
                             {
-                                arma::vec::fixed<2> r = {x_gl(ii, jj) - xC(i, j), y_gl(ii, jj) - yC(i, j)};
-                                double r3 = pow(norm(r), 3);
+                                arma::vec::fixed<2> r_0 = {x_0_gl(ii, jj) - xC(i, j), y_0_gl(ii, jj) - yC(i, j)};
+                                arma::vec::fixed<2> r_1 = {x_1_gl(ii, jj) - xC(i, j), y_1_gl(ii, jj) - yC(i, j)};
+                                arma::vec::fixed<2> r_2 = {x_2_gl(ii, jj) - xC(i, j), y_2_gl(ii, jj) - yC(i, j)};
+                                double r3_0 = pow(norm(r_0), 3);
+                                double r3_1 = pow(norm(r_1), 3);
+                                double r3_2 = pow(norm(r_2), 3);
+                                double c1_0 =  w1_gl(ii)* w2_gl(jj)/r3_0 * (r_0(0)*dy_0_gldx2(ii, jj) - r_0(1)*dx_0_gldx2(ii, jj));
+                                double c2_0 =  w1_gl(ii)* w2_gl(jj)/r3_0 * (r_0(0)*dy_0_gldx1(ii, jj) - r_0(1)*dx_0_gldx1(ii, jj));
+                                double c1_1 = dw1_gl(ii)* w2_gl(jj)/r3_1 * (r_1(0)*dy_1_gldx2(ii, jj) - r_1(1)*dx_1_gldx2(ii, jj));
+                                double c2_2 =  w1_gl(ii)*dw2_gl(jj)/r3_2 * (r_2(0)*dy_2_gldx1(ii, jj) - r_2(1)*dx_2_gldx1(ii, jj));
                                 for (size_t q = 0; q < ny; q++) // Loop over Polynomial 2-direction
-                                {
                                     for (size_t p = 0; p < nx; p++) // Loop over Polynomial 1-direction
                                     {
-                                        double dmudx1 = dpsi1(ii, p) *  psi2(jj, q);
-                                        double dmudx2 =  psi1(ii, p) * dpsi2(jj, q);
+                                        double dmu0dx1 = dT1(ii, p) *  T2(jj, q);
+                                        double dmu0dx2 =  T1(ii, p) * dT2(jj, q);
+                                        double dmu1dx1 = T1_1(ii, p) * T2(jj, q) * cw1(ii);
+                                        double dmu2dx2 = T1(ii, p) * T2_2(jj, q) * cw2(jj);
 
-                                        A(i+j*nx, p+q*nx) -= gl_1[ii].weight*gl_2[jj].weight/r3
-                                                    *(r(0)*(dy_gldx2(ii, jj)*dmudx1 - dy_gldx1(ii, jj)*dmudx2)
-                                                    - r(1)*(dx_gldx2(ii, jj)*dmudx1 - dx_gldx1(ii, jj)*dmudx2));
+                                        A(i+j*nx, p+q*nx) -= c1_0*dmu0dx1 - c2_0*dmu0dx2 + c1_1*dmu1dx1 - c2_2*dmu2dx2;
                                     }
-                                }
                             }
             }
             break;
@@ -1345,87 +1359,138 @@ void Wing::aerodynamicMatrix()
                     }
             if (sym == Symmetry::y)
             {
-                std::vector<fastgl::QuadPair> gl_x(nx), gl_y(ny);
-                arma::vec x1_gl(nx, arma::fill::none), x2_gl(ny, arma::fill::none);
-                for (size_t ii = 0; ii < nx; ii++)
-                {
-                    gl_x[ii] = fastgl::GLPair(nx, ii+1);
-                    x1_gl(ii) =-gl_x[ii].x();
-                }
-                for (size_t jj = 0; jj < ny; jj++)
-                {
-                    gl_y[jj] = fastgl::GLPair(ny, jj+1);
-                    x2_gl(jj) =-gl_y[jj].x();
-                }
-                arma::mat Tx_gl = Lagrange::interpolationMatrix(x1, x1_gl);
-                arma::mat Ty_gl = Lagrange::interpolationMatrix(x2, x2_gl);
-                arma::mat z_gl = Lagrange::interpolation2D(Tx_gl, Ty_gl, z, x1_gl, x2_gl);
-                arma::mat D1_gl = Lagrange::derivativeMatrix(x1_gl);
-                arma::mat D2_gl = Lagrange::derivativeMatrix(x2_gl);
-                arma::mat dz_gldx1 = D1_gl*z_gl;
-                arma::mat dz_gldx2 = z_gl*D2_gl.t();
-                auto [x_gl, y_gl] = Lagrange::TransfiniteQuadMap(x1_gl, x2_gl, chi);
-                auto [dx_gldx1, dx_gldx2, dy_gldx1, dy_gldx2] = Lagrange::TransfiniteQuadMetrics(x1_gl, x2_gl, chi);
-                y_gl     =-y_gl;
-                dy_gldx1 =-dy_gldx1;
-                dy_gldx2 =-dy_gldx2;
-                arma::field<arma::mat> J_gl = {{dx_gldx1, dx_gldx2}, {dy_gldx1, dy_gldx2}};
-                arma::cube e_c_gl = MetricCo(J_gl);
-                arma::cube ec_gl  = MetricContra(e_c_gl);
-                arma::mat e_gl = e_c_gl.slice(0)%e_c_gl.slice(2) - pow(e_c_gl.slice(1), 2);
-                arma::mat sqrt_a = sqrt(e_gl%(1 + ec_gl.slice(0)%pow(dz_gldx1, 2) + 2*ec_gl.slice(1)%dz_gldx1%dz_gldx2 + ec_gl.slice(2)%pow(dz_gldx2, 2)));
-                arma::mat  T1(nx, nx, arma::fill::none);
-                arma::mat dT1(nx, nx, arma::fill::none);
+                arma::vec  x1_gl = phi1->xg;
+                arma::vec  w1_gl = phi1->wg;
+                arma::vec dx1_gl = phi1->dxg;
+                arma::vec dw1_gl = phi1->dwg;
+                arma::vec  x2_gl = phi2->xg;
+                arma::vec  w2_gl = phi2->wg;
+                arma::vec dx2_gl = phi2->dxg;
+                arma::vec dw2_gl = phi2->dwg;
+                arma::mat Tx_gl_0 = Lagrange::interpolationMatrix(x1,  x1_gl);
+                arma::mat Ty_gl_0 = Lagrange::interpolationMatrix(x2,  x2_gl);
+                arma::mat Tx_gl_1 = Lagrange::interpolationMatrix(x1, dx1_gl);
+                arma::mat Ty_gl_2 = Lagrange::interpolationMatrix(x2, dx2_gl);
+                arma::mat z_0_gl  = Lagrange::interpolation2D(Tx_gl_0, Ty_gl_0, z,  x1_gl,  x2_gl);
+                arma::mat z_1_gl  = Lagrange::interpolation2D(Tx_gl_1, Ty_gl_0, z, dx1_gl,  x2_gl);
+                arma::mat z_2_gl  = Lagrange::interpolation2D(Tx_gl_0, Ty_gl_2, z,  x1_gl, dx2_gl);
+                arma::mat D1_gl_0 = Lagrange::derivativeMatrix(x1_gl);
+                arma::mat D2_gl_0 = Lagrange::derivativeMatrix(x2_gl);
+                arma::mat D1_gl_1 = Lagrange::derivativeMatrix(dx1_gl);
+                arma::mat D2_gl_2 = Lagrange::derivativeMatrix(dx2_gl);
+                arma::mat dz_0_gldx1 = D1_gl_0*z_0_gl;
+                arma::mat dz_0_gldx2 = z_0_gl*D2_gl_0.t();
+                arma::mat dz_1_gldx1 = D1_gl_1*z_1_gl;
+                arma::mat dz_1_gldx2 = z_1_gl*D2_gl_0.t();
+                arma::mat dz_2_gldx1 = D1_gl_0*z_2_gl;
+                arma::mat dz_2_gldx2 = z_2_gl*D2_gl_2.t();
+                auto [x_0_gl, y_0_gl] = Lagrange::TransfiniteQuadMap( x1_gl,  x2_gl, chi);
+                auto [x_1_gl, y_1_gl] = Lagrange::TransfiniteQuadMap(dx1_gl,  x2_gl, chi);
+                auto [x_2_gl, y_2_gl] = Lagrange::TransfiniteQuadMap( x1_gl, dx2_gl, chi);
+                auto [dx_0_gldx1, dx_0_gldx2, dy_0_gldx1, dy_0_gldx2] = Lagrange::TransfiniteQuadMetrics( x1_gl,  x2_gl, chi);
+                auto [dx_1_gldx1, dx_1_gldx2, dy_1_gldx1, dy_1_gldx2] = Lagrange::TransfiniteQuadMetrics(dx1_gl,  x2_gl, chi);
+                auto [dx_2_gldx1, dx_2_gldx2, dy_2_gldx1, dy_2_gldx2] = Lagrange::TransfiniteQuadMetrics( x1_gl, dx2_gl, chi);
+                y_0_gl     =-y_0_gl;
+                y_1_gl     =-y_1_gl;
+                y_2_gl     =-y_2_gl;
+                dy_0_gldx1 =-dy_0_gldx1;
+                dy_1_gldx1 =-dy_1_gldx1;
+                dy_2_gldx1 =-dy_2_gldx1;
+                dy_0_gldx2 =-dy_0_gldx2;
+                dy_1_gldx2 =-dy_1_gldx2;
+                dy_2_gldx2 =-dy_2_gldx2;
+                arma::field<arma::mat> J0_gl = {{dx_0_gldx1, dx_0_gldx2}, {dy_0_gldx1, dy_0_gldx2}};
+                arma::field<arma::mat> J1_gl = {{dx_1_gldx1, dx_1_gldx2}, {dy_1_gldx1, dy_1_gldx2}};
+                arma::field<arma::mat> J2_gl = {{dx_2_gldx1, dx_2_gldx2}, {dy_2_gldx1, dy_2_gldx2}};
+                arma::cube e_c_gl_0 = MetricCo(J0_gl);
+                arma::cube e_c_gl_1 = MetricCo(J1_gl);
+                arma::cube e_c_gl_2 = MetricCo(J2_gl);
+                arma::mat e_gl_0 = e_c_gl_0.slice(0)%e_c_gl_0.slice(2) - pow(e_c_gl_0.slice(1), 2);
+                arma::mat e_gl_1 = e_c_gl_1.slice(0)%e_c_gl_1.slice(2) - pow(e_c_gl_1.slice(1), 2);
+                arma::mat e_gl_2 = e_c_gl_2.slice(0)%e_c_gl_2.slice(2) - pow(e_c_gl_2.slice(1), 2);
+                arma::mat sqrt_a0 = sqrt(e_gl_0 + e_c_gl_0.slice(2)%pow(dz_0_gldx1, 2) - 2*e_c_gl_0.slice(1)%dz_0_gldx1%dz_0_gldx2 + e_c_gl_0.slice(0)%pow(dz_0_gldx2, 2));
+                arma::mat sqrt_a1 = sqrt(e_gl_1 + e_c_gl_1.slice(2)%pow(dz_1_gldx1, 2) - 2*e_c_gl_1.slice(1)%dz_1_gldx1%dz_1_gldx2 + e_c_gl_1.slice(0)%pow(dz_1_gldx2, 2));
+                arma::mat sqrt_a2 = sqrt(e_gl_2 + e_c_gl_2.slice(2)%pow(dz_2_gldx1, 2) - 2*e_c_gl_2.slice(1)%dz_2_gldx1%dz_2_gldx2 + e_c_gl_2.slice(0)%pow(dz_2_gldx2, 2));
+                arma::vec cw1 = phi1->weightFunctionDerivativeFactor(dx1_gl);
+                arma::vec cw2 = phi2->weightFunctionDerivativeFactor(dx2_gl);
+                arma::mat  T1  (nx, nx, arma::fill::none);
+                arma::mat  T1_1(nx, nx, arma::fill::none);
+                arma::mat dT1  (nx, nx, arma::fill::none);
                 T1.col(0)   = phi1->constant(nx);
+                T1_1.col(0) = phi1->constant(nx);
                 dT1.col(0)  = phi1->constantDerivative(nx);
                 T1.col(1)   = phi1->linear(x1_gl);
+                T1_1.col(1) = phi1->linear(dx1_gl);
                 dT1.col(1)  = phi1->linearDerivative(nx);
                 for (size_t p = 1; p < nx-1; p++)
                 {
                     phi1->next(p,  x1_gl, T1);
+                    phi1->next(p, dx1_gl, T1_1);
                     phi1->nextDerivative(p, x1_gl, T1, dT1);
                 }
-                arma::mat  T2(ny, ny, arma::fill::none);
-                arma::mat dT2(ny, ny, arma::fill::none);
+                arma::mat  T2  (ny, ny, arma::fill::none);
+                arma::mat  T2_2(ny, ny, arma::fill::none);
+                arma::mat dT2  (ny, ny, arma::fill::none);
                 T2.col(0)   = phi2->constant(ny);
+                T2_2.col(0) = phi2->constant(ny);
                 dT2.col(0)  = phi2->constantDerivative(ny);
                 T2.col(1)   = phi2->linear(x2_gl);
+                T2_2.col(1) = phi2->linear(dx2_gl);
                 dT2.col(1)  = phi2->linearDerivative(ny);
                 for (size_t q = 1; q < ny-1; q++)
                 {
                     phi2->next(q,  x2_gl, T2);
+                    phi2->next(q, dx2_gl, T2_2);
                     phi2->nextDerivative(q, x2_gl, T2, dT2);
                 }
-                arma::vec  w1 = phi1->weightFunction(x1_gl);
-                arma::vec dw1 = phi1->weightFunctionDerivative(x1_gl);
-                arma::vec  w2 = phi2->weightFunction(x2_gl);
-                arma::vec dw2 = phi2->weightFunctionDerivative(x2_gl);
-                arma::mat  psi1 = w1% T1;
-                arma::mat dpsi1 = w1%dT1 + dw1%T1;
-                arma::mat  psi2 = w2% T2;
-                arma::mat dpsi2 = w2%dT2 + dw2%T2;
                 #pragma omp parallel for default(shared)
                 for (size_t j = j_min; j < j_max; j++) // Loop over Collocation Points in 2-direction
                     for (size_t i = i_min; i < i_max; i++) // Loop over Collocation Points in 1-direction
                         for (size_t ii = 0; ii < nx; ii++)
                             for (size_t jj = 0; jj < ny; jj++)
                             {
-                                arma::vec::fixed<3> r = {x_gl(ii, jj) - xC(i, j), y_gl(ii, jj) - yC(i, j), z_gl(ii, jj) - zC(i, j)};
-                                double r3 = pow(norm(r), 3);
-                                arma::vec::fixed<3> n_gl = arma::vec::fixed<3>({dy_gldx1(ii, jj)*dz_gldx2(ii, jj)-dz_gldx1(ii, jj)*dy_gldx2(ii, jj),
-                                                                                dz_gldx1(ii, jj)*dx_gldx2(ii, jj)-dx_gldx1(ii, jj)*dz_gldx2(ii, jj),
-                                                                                dx_gldx1(ii, jj)*dy_gldx2(ii, jj)-dy_gldx1(ii, jj)*dx_gldx2(ii, jj)})/sqrt_a(ii, jj);
-                                arma::mat::fixed<3, 2> J_red = {{dy_gldx2(ii, jj)*n_gl(2) - n_gl(1)*dz_gldx2(ii, jj),n_gl(1)*dz_gldx1(ii, jj) - dy_gldx1(ii, jj)*n_gl(2)},
-                                                                {dz_gldx2(ii, jj)*n_gl(0) - n_gl(2)*dx_gldx2(ii, jj),n_gl(2)*dx_gldx1(ii, jj) - dz_gldx1(ii, jj)*n_gl(0)},
-                                                                {dx_gldx2(ii, jj)*n_gl(1) - n_gl(0)*dy_gldx2(ii, jj),n_gl(0)*dy_gldx1(ii, jj) - dx_gldx1(ii, jj)*n_gl(1)}};
+                                arma::vec::fixed<3> r_0 = {x_0_gl(ii, jj) - xC(i, j), y_0_gl(ii, jj) - yC(i, j), z_0_gl(ii, jj) - zC(i, j)};
+                                arma::vec::fixed<3> r_1 = {x_1_gl(ii, jj) - xC(i, j), y_1_gl(ii, jj) - yC(i, j), z_1_gl(ii, jj) - zC(i, j)};
+                                arma::vec::fixed<3> r_2 = {x_2_gl(ii, jj) - xC(i, j), y_2_gl(ii, jj) - yC(i, j), z_2_gl(ii, jj) - zC(i, j)};
+                                double r3_0 = pow(norm(r_0), 3);
+                                double r3_1 = pow(norm(r_1), 3);
+                                double r3_2 = pow(norm(r_2), 3);
+                                arma::vec::fixed<3> n0_gl = arma::vec::fixed<3>({dy_0_gldx1(ii, jj)*dz_0_gldx2(ii, jj)-dz_0_gldx1(ii, jj)*dy_0_gldx2(ii, jj),
+                                                                                 dz_0_gldx1(ii, jj)*dx_0_gldx2(ii, jj)-dx_0_gldx1(ii, jj)*dz_0_gldx2(ii, jj),
+                                                                                 dx_0_gldx1(ii, jj)*dy_0_gldx2(ii, jj)-dy_0_gldx1(ii, jj)*dx_0_gldx2(ii, jj)})/sqrt_a0(ii, jj);
+                                arma::vec::fixed<3> n1_gl = arma::vec::fixed<3>({dy_1_gldx1(ii, jj)*dz_1_gldx2(ii, jj)-dz_1_gldx1(ii, jj)*dy_1_gldx2(ii, jj),
+                                                                                 dz_1_gldx1(ii, jj)*dx_1_gldx2(ii, jj)-dx_1_gldx1(ii, jj)*dz_1_gldx2(ii, jj),
+                                                                                 dx_1_gldx1(ii, jj)*dy_1_gldx2(ii, jj)-dy_1_gldx1(ii, jj)*dx_1_gldx2(ii, jj)})/sqrt_a1(ii, jj);
+                                arma::vec::fixed<3> n2_gl = arma::vec::fixed<3>({dy_2_gldx1(ii, jj)*dz_2_gldx2(ii, jj)-dz_2_gldx1(ii, jj)*dy_2_gldx2(ii, jj),
+                                                                                 dz_2_gldx1(ii, jj)*dx_2_gldx2(ii, jj)-dx_2_gldx1(ii, jj)*dz_2_gldx2(ii, jj),
+                                                                                 dx_2_gldx1(ii, jj)*dy_2_gldx2(ii, jj)-dy_2_gldx1(ii, jj)*dx_2_gldx2(ii, jj)})/sqrt_a2(ii, jj);
+                                arma::mat::fixed<3, 2> J0_red = {{dy_0_gldx2(ii, jj)*n0_gl(2) - n0_gl(1)*dz_0_gldx2(ii, jj),n0_gl(1)*dz_0_gldx1(ii, jj) - dy_0_gldx1(ii, jj)*n0_gl(2)},
+                                                                 {dz_0_gldx2(ii, jj)*n0_gl(0) - n0_gl(2)*dx_0_gldx2(ii, jj),n0_gl(2)*dx_0_gldx1(ii, jj) - dz_0_gldx1(ii, jj)*n0_gl(0)},
+                                                                 {dx_0_gldx2(ii, jj)*n0_gl(1) - n0_gl(0)*dy_0_gldx2(ii, jj),n0_gl(0)*dy_0_gldx1(ii, jj) - dx_0_gldx1(ii, jj)*n0_gl(1)}};
+                                arma::vec::fixed<3> J1_red = {{dy_1_gldx2(ii, jj)*n1_gl(2) - n1_gl(1)*dz_1_gldx2(ii, jj)},
+                                                              {dz_1_gldx2(ii, jj)*n1_gl(0) - n1_gl(2)*dx_1_gldx2(ii, jj)},
+                                                              {dx_1_gldx2(ii, jj)*n1_gl(1) - n1_gl(0)*dy_1_gldx2(ii, jj)}};
+                                arma::vec::fixed<3> J2_red = {{n2_gl(1)*dz_2_gldx1(ii, jj) - dy_2_gldx1(ii, jj)*n2_gl(2)},
+                                                              {n2_gl(2)*dx_2_gldx1(ii, jj) - dz_2_gldx1(ii, jj)*n2_gl(0)},
+                                                              {n2_gl(0)*dy_2_gldx1(ii, jj) - dx_2_gldx1(ii, jj)*n2_gl(1)}};
                                 for (size_t q = 0; q < ny; q++) // Loop over Polynomial 2-direction
                                     for (size_t p = 0; p < nx; p++) // Loop over Polynomial 1-direction
                                     {
-                                        arma::vec::fixed<2> dmudxi = {dpsi1(ii, p)*psi2(jj, q), psi1(ii, p)*dpsi2(jj, q)};
-                                        arma::vec::fixed<3> gradmu = J_red*dmudxi;
-                                        arma::vec::fixed<3> gamma_gl = cross(gradmu, n_gl);
-                                        arma::vec q_mu = gl_x[ii].weight * gl_y[jj].weight * cross(gamma_gl, r)/r3;
-                                        A(i+j*nx, p+q*nx) -= dot(q_mu, nC.row(i+j*nx));
+                                        double dmu0dx1 =  dT1(ii, p) *   T2(jj, q);
+                                        double dmu0dx2 =   T1(ii, p) *  dT2(jj, q);
+                                        double dmu1dx1 = T1_1(ii, p) *   T2(jj, q) * cw1(ii);
+                                        double dmu2dx2 =   T1(ii, p) * T2_2(jj, q) * cw2(jj);
+                                        arma::vec::fixed<2> dmu0dxi = {dmu0dx1, dmu0dx2};
+                                        arma::vec::fixed<3> gradmu0 = J0_red*dmu0dxi;
+                                        arma::vec::fixed<3> gradmu1 = J1_red*dmu1dx1;
+                                        arma::vec::fixed<3> gradmu2 = J2_red*dmu2dx2;
+                                        arma::vec::fixed<3> gamma_gl_0 = cross(gradmu0, n0_gl);
+                                        arma::vec::fixed<3> gamma_gl_1 = cross(gradmu1, n1_gl);
+                                        arma::vec::fixed<3> gamma_gl_2 = cross(gradmu2, n2_gl);
+                                        arma::vec q0_mu =  w1_gl(ii) *  w2_gl(jj) * cross(gamma_gl_0, r_0)/r3_0;
+                                        arma::vec q1_mu = dw1_gl(ii) * dw2_gl(jj) * cross(gamma_gl_1, r_1)/r3_1;
+                                        arma::vec q2_mu =  w1_gl(ii) *  w2_gl(jj) * cross(gamma_gl_2, r_2)/r3_2;
+                                        A(i+j*nx, p+q*nx) -= dot(q0_mu+q1_mu+q2_mu, nC.row(i+j*nx));
                                     }
                             }
             }

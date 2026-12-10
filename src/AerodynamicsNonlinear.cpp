@@ -54,7 +54,7 @@ void Aerodynamics::nonlinear()
         arma::field<arma::mat> J_gl = {{dx_gldx1, dx_gldx2}, {dy_gldx1, dy_gldx2}};
         arma::cube e_c_gl = MetricCo(J_gl);
         arma::mat e_gl = e_c_gl.slice(0)%e_c_gl.slice(2) - pow(e_c_gl.slice(1), 2);
-        arma::mat sqrt_a = sqrt(e_gl + e_c_gl.slice(0)%pow(dz_gldx1, 2) - 2*e_c_gl.slice(1)%dz_gldx1%dz_gldx2 + e_c_gl.slice(2)%pow(dz_gldx2, 2));
+        arma::mat sqrt_a = sqrt(e_gl + e_c_gl.slice(2)%pow(dz_gldx1, 2) - 2*e_c_gl.slice(1)%dz_gldx1%dz_gldx2 + e_c_gl.slice(0)%pow(dz_gldx2, 2));
         arma::mat  T1(wings[sD]->nx, wings[sD]->nx, arma::fill::none);
         arma::mat dT1(wings[sD]->nx, wings[sD]->nx, arma::fill::none);
         T1.col(0)  = wings[sD]->phi1->constant(wings[sD]->nx);
@@ -136,7 +136,7 @@ void Aerodynamics::nonlinear()
                     arma::field<arma::mat> J_gl_s = {{dx_gldx1, dx_gldx2}, {dy_gldx1, dy_gldx2}};
                     arma::cube e_c_gl_s = MetricCo(J_gl_s);
                     arma::mat e_gl_s = e_c_gl_s.slice(0)%e_c_gl_s.slice(2) - pow(e_c_gl_s.slice(1), 2);
-                    arma::mat sqrt_a_s = sqrt(e_gl_s + e_c_gl_s.slice(0)%pow(dz_gldx1, 2) - 2*e_c_gl_s.slice(1)%dz_gldx1%dz_gldx2 + e_c_gl_s.slice(2)%pow(dz_gldx2, 2));
+                    arma::mat sqrt_a_s = sqrt(e_gl_s + e_c_gl_s.slice(2)%pow(dz_gldx1, 2) - 2*e_c_gl_s.slice(1)%dz_gldx1%dz_gldx2 + e_c_gl_s.slice(0)%pow(dz_gldx2, 2));
                     for (size_t jj = 0; jj < wings[sD]->ny; jj++) // Loop over Legendre nodes 2-direction of source
                         for (size_t ii = 0; ii < wings[sD]->nx; ii++) // Loop over Legendre nodes 1-direction of source
                         {
@@ -398,10 +398,7 @@ void Aerodynamics::nonlinear()
                                             double e_12 = dot(e_1, e_2);
                                             double e_22 = dot(e_2, e_2);
                                             double e = e_11*e_22 - pow(e_12, 2);
-                                            double e11 = e_22/e;
-                                            double e12 =-e_12/e;
-                                            double e22 = e_11/e;
-                                            double sqrt_A = sqrt(e*(1 + e11*pow(dzdx1, 2) + 2*e12*dzdx1*dzdx2(jj) + e22*pow(dzdx2(jj), 2)));
+                                            double sqrt_A = sqrt(e + e_22*pow(dzdx1, 2) - 2*e_12*dzdx1*dzdx2(jj) + e_11*pow(dzdx2(jj), 2));
                                             arma::vec::fixed<3> n_W = arma::vec::fixed<3>({-dzdx1*dydx2(jj),
                                                                                             dzdx1*dxdx2(jj)-dxdx1*dzdx2(jj),
                                                                                             dxdx1*dydx2(jj)})/sqrt_A;
