@@ -1488,8 +1488,8 @@ void Wing::aerodynamicMatrix()
                                         arma::vec::fixed<3> gamma_gl_1 = cross(gradmu1, n1_gl);
                                         arma::vec::fixed<3> gamma_gl_2 = cross(gradmu2, n2_gl);
                                         arma::vec q0_mu =  w1_gl(ii) *  w2_gl(jj) * cross(gamma_gl_0, r_0)/r3_0;
-                                        arma::vec q1_mu = dw1_gl(ii) * dw2_gl(jj) * cross(gamma_gl_1, r_1)/r3_1;
-                                        arma::vec q2_mu =  w1_gl(ii) *  w2_gl(jj) * cross(gamma_gl_2, r_2)/r3_2;
+                                        arma::vec q1_mu = dw1_gl(ii) *  w2_gl(jj) * cross(gamma_gl_1, r_1)/r3_1;
+                                        arma::vec q2_mu =  w1_gl(ii) * dw2_gl(jj) * cross(gamma_gl_2, r_2)/r3_2;
                                         A(i+j*nx, p+q*nx) -= dot(q0_mu+q1_mu+q2_mu, nC.row(i+j*nx));
                                     }
                             }

@@ -6,8 +6,6 @@ ChebyshevT::ChebyshevT(size_t _n, size_t _) : BasisFunction{_n, 0}
     xi = Chebyshev::gauss(n);
     xg.zeros(n);
     wg.zeros(n);
-    dxg.zeros(n);
-    dwg.zeros(n);
     #pragma omp parallel for
     for (size_t i = 0; i < n; i++)
     {
@@ -15,6 +13,8 @@ ChebyshevT::ChebyshevT(size_t _n, size_t _) : BasisFunction{_n, 0}
         xg(i) =-gl.x();
         wg(i) = gl.weight;
     }
+    dxg = xg;
+    dwg.zeros(n);
 }
 
 std::pair<arma::field<arma::mat>, arma::field<arma::mat>> ChebyshevT::powerSeries() const
