@@ -92,12 +92,12 @@ void Wing::integralNonlinearEval(size_t &i, size_t &j, size_t &n1, size_t &n2,
             arma::mat::fixed<3, 2> J0_red = {{dy_0_gldx2(ii, jj)*n0_gl(2) - n0_gl(1)*dz_0_gldx2(ii, jj),n0_gl(1)*dz_0_gldx1(ii, jj) - dy_0_gldx1(ii, jj)*n0_gl(2)},
                                              {dz_0_gldx2(ii, jj)*n0_gl(0) - n0_gl(2)*dx_0_gldx2(ii, jj),n0_gl(2)*dx_0_gldx1(ii, jj) - dz_0_gldx1(ii, jj)*n0_gl(0)},
                                              {dx_0_gldx2(ii, jj)*n0_gl(1) - n0_gl(0)*dy_0_gldx2(ii, jj),n0_gl(0)*dy_0_gldx1(ii, jj) - dx_0_gldx1(ii, jj)*n0_gl(1)}};
-            arma::vec::fixed<3> J1_red = {{dy_1_gldx2(ii, jj)*n1_gl(2) - n1_gl(1)*dz_1_gldx2(ii, jj)},
-                                          {dz_1_gldx2(ii, jj)*n1_gl(0) - n1_gl(2)*dx_1_gldx2(ii, jj)},
-                                          {dx_1_gldx2(ii, jj)*n1_gl(1) - n1_gl(0)*dy_1_gldx2(ii, jj)}};
-            arma::vec::fixed<3> J2_red = {{n2_gl(1)*dz_2_gldx1(ii, jj) - dy_2_gldx1(ii, jj)*n2_gl(2)},
-                                          {n2_gl(2)*dx_2_gldx1(ii, jj) - dz_2_gldx1(ii, jj)*n2_gl(0)},
-                                          {n2_gl(0)*dy_2_gldx1(ii, jj) - dx_2_gldx1(ii, jj)*n2_gl(1)}};
+            arma::vec::fixed<3> J1_red = {dy_1_gldx2(ii, jj)*n1_gl(2) - n1_gl(1)*dz_1_gldx2(ii, jj),
+                                          dz_1_gldx2(ii, jj)*n1_gl(0) - n1_gl(2)*dx_1_gldx2(ii, jj),
+                                          dx_1_gldx2(ii, jj)*n1_gl(1) - n1_gl(0)*dy_1_gldx2(ii, jj)};
+            arma::vec::fixed<3> J2_red = {n2_gl(1)*dz_2_gldx1(ii, jj) - dy_2_gldx1(ii, jj)*n2_gl(2),
+                                          n2_gl(2)*dx_2_gldx1(ii, jj) - dz_2_gldx1(ii, jj)*n2_gl(0),
+                                          n2_gl(0)*dy_2_gldx1(ii, jj) - dx_2_gldx1(ii, jj)*n2_gl(1)};
             for (size_t q = 0; q < ny; q++) // Loop over Polynomial 2-direction
                 for (size_t p = 0; p < nx; p++) // Loop over Polynomial 1-direction
                 {

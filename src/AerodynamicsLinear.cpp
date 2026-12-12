@@ -30,50 +30,52 @@ void Aerodynamics::linear()
     bw.set_size(wings.size(), wings.size());
     for (size_t sD = 0; sD < wings.size(); sD++)
     {
-        std::vector<fastgl::QuadPair> gl_x(wings[sD]->nx), gl_y(wings[sD]->ny);
-        arma::vec x1_gl(wings[sD]->nx, arma::fill::none), x2_gl(wings[sD]->ny, arma::fill::none);
-        for (size_t ii = 0; ii < wings[sD]->nx; ii++)
-        {
-            gl_x[ii] = fastgl::GLPair(wings[sD]->nx, ii+1);
-            x1_gl(ii) =-gl_x[ii].x();
-        }
-        for (size_t jj = 0; jj < wings[sD]->ny; jj++)
-        {
-            gl_y[jj] = fastgl::GLPair(wings[sD]->ny, jj+1);
-            x2_gl(jj) =-gl_y[jj].x();
-        }
-        auto [x_gl, y_gl] = Lagrange::TransfiniteQuadMap(x1_gl, x2_gl, wings[sD]->chi);
-        auto [dx_gldx1, dx_gldx2, dy_gldx1, dy_gldx2] = Lagrange::TransfiniteQuadMetrics(x1_gl, x2_gl, wings[sD]->chi);
-        arma::mat  T1(wings[sD]->nx, wings[sD]->nx, arma::fill::none);
-        arma::mat dT1(wings[sD]->nx, wings[sD]->nx, arma::fill::none);
-        T1.col(0)  = wings[sD]->phi1->constant(wings[sD]->nx);
-        dT1.col(0) = wings[sD]->phi1->constantDerivative(wings[sD]->nx);
-        T1.col(1)  = wings[sD]->phi1->linear(x1_gl);
-        dT1.col(1) = wings[sD]->phi1->linearDerivative(wings[sD]->nx);
+        arma::vec  x1_gl = wings[sD]->phi1->xg;
+        arma::vec  w1_gl = wings[sD]->phi1->wg;
+        arma::vec dx1_gl = wings[sD]->phi1->dxg;
+        arma::vec dw1_gl = wings[sD]->phi1->dwg;
+        arma::vec  x2_gl = wings[sD]->phi2->xg;
+        arma::vec  w2_gl = wings[sD]->phi2->wg;
+        arma::vec dx2_gl = wings[sD]->phi2->dxg;
+        arma::vec dw2_gl = wings[sD]->phi2->dwg;
+        auto [x_0_gl, y_0_gl] = Lagrange::TransfiniteQuadMap( x1_gl,  x2_gl, wings[sD]->chi);
+        auto [x_1_gl, y_1_gl] = Lagrange::TransfiniteQuadMap(dx1_gl,  x2_gl, wings[sD]->chi);
+        auto [x_2_gl, y_2_gl] = Lagrange::TransfiniteQuadMap( x1_gl, dx2_gl, wings[sD]->chi);
+        auto [dx_0_gldx1, dx_0_gldx2, dy_0_gldx1, dy_0_gldx2] = Lagrange::TransfiniteQuadMetrics( x1_gl,  x2_gl, wings[sD]->chi);
+        auto [dx_1_gldx1, dx_1_gldx2, dy_1_gldx1, dy_1_gldx2] = Lagrange::TransfiniteQuadMetrics(dx1_gl,  x2_gl, wings[sD]->chi);
+        auto [dx_2_gldx1, dx_2_gldx2, dy_2_gldx1, dy_2_gldx2] = Lagrange::TransfiniteQuadMetrics( x1_gl, dx2_gl, wings[sD]->chi);
+        arma::vec cw1 = wings[sD]->phi1->weightFunctionDerivativeFactor(dx1_gl);
+        arma::vec cw2 = wings[sD]->phi2->weightFunctionDerivativeFactor(dx2_gl);
+        arma::mat  T1  (wings[sD]->nx, wings[sD]->nx, arma::fill::none);
+        arma::mat  T1_1(wings[sD]->nx, wings[sD]->nx, arma::fill::none);
+        arma::mat dT1  (wings[sD]->nx, wings[sD]->nx, arma::fill::none);
+        T1.col(0)    = wings[sD]->phi1->constant(wings[sD]->nx);
+        T1_1.col(0)  = wings[sD]->phi1->constant(wings[sD]->nx);
+        dT1.col(0)   = wings[sD]->phi1->constantDerivative(wings[sD]->nx);
+        T1.col(1)    = wings[sD]->phi1->linear(x1_gl);
+        T1_1.col(1)  = wings[sD]->phi1->linear(dx1_gl);
+        dT1.col(1)   = wings[sD]->phi1->linearDerivative(wings[sD]->nx);
         for (size_t p = 1; p < wings[sD]->nx-1; p++)
         {
-            wings[sD]->phi1->next(p, x1_gl, T1);
+            wings[sD]->phi1->next(p,  x1_gl, T1);
+            wings[sD]->phi1->next(p, dx1_gl, T1_1);
             wings[sD]->phi1->nextDerivative(p, x1_gl, T1, dT1);
         }
-        arma::mat  T2(wings[sD]->ny, wings[sD]->ny, arma::fill::none);
-        arma::mat dT2(wings[sD]->ny, wings[sD]->ny, arma::fill::none);
-        T2.col(0)  = wings[sD]->phi2->constant(wings[sD]->ny);
-        dT2.col(0) = wings[sD]->phi2->constantDerivative(wings[sD]->ny);
-        T2.col(1)  = wings[sD]->phi2->linear(x2_gl);
-        dT2.col(1) = wings[sD]->phi2->linearDerivative(wings[sD]->ny);
+        arma::mat  T2  (wings[sD]->ny, wings[sD]->ny, arma::fill::none);
+        arma::mat  T2_2(wings[sD]->ny, wings[sD]->ny, arma::fill::none);
+        arma::mat dT2  (wings[sD]->ny, wings[sD]->ny, arma::fill::none);
+        T2.col(0)   = wings[sD]->phi2->constant(wings[sD]->ny);
+        T2_2.col(0) = wings[sD]->phi2->constant(wings[sD]->ny);
+        dT2.col(0)  = wings[sD]->phi2->constantDerivative(wings[sD]->ny);
+        T2.col(1)   = wings[sD]->phi2->linear(x2_gl);
+        T2_2.col(1) = wings[sD]->phi2->linear(dx2_gl);
+        dT2.col(1)  = wings[sD]->phi2->linearDerivative(wings[sD]->ny);
         for (size_t q = 1; q < wings[sD]->ny-1; q++)
         {
-            wings[sD]->phi2->next(q, x2_gl, T2);
+            wings[sD]->phi2->next(q,  x2_gl, T2);
+            wings[sD]->phi2->next(q, dx2_gl, T2_2);
             wings[sD]->phi2->nextDerivative(q, x2_gl, T2, dT2);
         }
-        arma::vec  w1 = wings[sD]->phi1->weightFunction(x1_gl);
-        arma::vec dw1 = wings[sD]->phi1->weightFunctionDerivative(x1_gl);
-        arma::vec  w2 = wings[sD]->phi2->weightFunction(x2_gl);
-        arma::vec dw2 = wings[sD]->phi2->weightFunctionDerivative(x2_gl);
-        arma::mat  psi1 = w1% T1;
-        arma::mat dpsi1 = w1%dT1 + dw1%T1;
-        arma::mat  psi2 = w2% T2;
-        arma::mat dpsi2 = w2%dT2 + dw2%T2;
         for (size_t tD = 0; tD < wings.size(); tD++)
             if (sD != tD)
             {
@@ -95,46 +97,74 @@ void Aerodynamics::linear()
                             for (size_t i = i_min; i < i_max; i++) // Loop over Collocation Points in 1-direction of target
                             {
                                 size_t k = i+j*wings[tD]->nx;
-                                arma::vec::fixed<2> r = {x_gl(ii, jj) - xC(i, j), y_gl(ii, jj) - yC(i, j)};
-                                double r3 = pow(norm(r), 3);
+                                arma::vec::fixed<2> r_0 = {x_0_gl(ii, jj) - xC(i, j), y_0_gl(ii, jj) - yC(i, j)};
+                                arma::vec::fixed<2> r_1 = {x_1_gl(ii, jj) - xC(i, j), y_1_gl(ii, jj) - yC(i, j)};
+                                arma::vec::fixed<2> r_2 = {x_2_gl(ii, jj) - xC(i, j), y_2_gl(ii, jj) - yC(i, j)};
+                                double r3_0 = pow(norm(r_0), 3);
+                                double r3_1 = pow(norm(r_1), 3);
+                                double r3_2 = pow(norm(r_2), 3);
+                                double c1_0 =  w1_gl(ii) *  w2_gl(jj)/r3_0 * (r_0(0)*dy_0_gldx2(ii, jj) - r_0(1)*dx_0_gldx2(ii, jj));
+                                double c2_0 =  w1_gl(ii) *  w2_gl(jj)/r3_0 * (r_0(0)*dy_0_gldx1(ii, jj) - r_0(1)*dx_0_gldx1(ii, jj));
+                                double c1_1 = dw1_gl(ii) *  w2_gl(jj)/r3_1 * (r_1(0)*dy_1_gldx2(ii, jj) - r_1(1)*dx_1_gldx2(ii, jj));
+                                double c2_2 =  w1_gl(ii) * dw2_gl(jj)/r3_2 * (r_2(0)*dy_2_gldx1(ii, jj) - r_2(1)*dx_2_gldx1(ii, jj));
                                 for (size_t q = 0; q < wings[sD]->ny; q++) // Loop over Polynomial 2-direction of source
                                     for (size_t p = 0; p < wings[sD]->nx; p++) // Loop over  Polynomial 1-direction of source
                                     {
-                                        double dmudx1 = dpsi1(ii, p) *  psi2(jj, q);
-                                        double dmudx2 =  psi1(ii, p) * dpsi2(jj, q);
+                                        double dmu0dx1 = dT1(ii, p) *  T2(jj, q);
+                                        double dmu0dx2 =  T1(ii, p) * dT2(jj, q);
+                                        double dmu1dx1 = T1_1(ii, p) *   T2(jj, q);
+                                        double dmu2dx2 =   T1(ii, p) * T2_2(jj, q);
 
-                                        bw(tD, sD)(k, p+q*wings[sD]->nx) -= gl_x[ii].weight * gl_y[jj].weight / r3
-                                            *(r(0)*(dy_gldx2(ii, jj)*dmudx1 - dy_gldx1(ii, jj)*dmudx2)
-                                            - r(1)*(dx_gldx2(ii, jj)*dmudx1 - dx_gldx1(ii, jj)*dmudx2));
+                                        bw(tD, sD)(k, p+q*wings[sD]->nx) -= c1_0*dmu0dx1 - c2_0*dmu0dx2 + c1_1*dmu1dx1 - c2_2*dmu2dx2;
                                     }
                             }
                 if (sym == Symmetry::y)
                 {
-                    y_gl     =-y_gl;
-                    dy_gldx1 =-dy_gldx1;
-                    dy_gldx2 =-dy_gldx2;
+                    y_0_gl     =-y_0_gl;
+                    y_1_gl     =-y_1_gl;
+                    y_2_gl     =-y_2_gl;
+                    dy_0_gldx1 =-dy_0_gldx1;
+                    dy_1_gldx1 =-dy_1_gldx1;
+                    dy_2_gldx1 =-dy_2_gldx1;
+                    dy_0_gldx2 =-dy_0_gldx2;
+                    dy_1_gldx2 =-dy_1_gldx2;
+                    dy_2_gldx2 =-dy_2_gldx2;
                     for (size_t jj = 0; jj < wings[sD]->ny; jj++) // Loop over Legendre nodes 2-direction of source
                         for (size_t ii = 0; ii < wings[sD]->nx; ii++) // Loop over Legendre nodes 1-direction of source
                             for (size_t j = j_min; j < j_max; j++) // Loop over Collocation Points in 2-direction of target
                                 for (size_t i = i_min; i < i_max; i++) // Loop over Collocation Points in 1-direction of target
                                 {
                                     size_t k = i+j*wings[tD]->nx;
-                                    arma::vec::fixed<2> r = {x_gl(ii, jj) - xC(i, j), y_gl(ii, jj) - yC(i, j)};
-                                    double r3 = pow(norm(r), 3);
+                                    arma::vec::fixed<2> r_0 = {x_0_gl(ii, jj) - xC(i, j), y_0_gl(ii, jj) - yC(i, j)};
+                                    arma::vec::fixed<2> r_1 = {x_1_gl(ii, jj) - xC(i, j), y_1_gl(ii, jj) - yC(i, j)};
+                                    arma::vec::fixed<2> r_2 = {x_2_gl(ii, jj) - xC(i, j), y_2_gl(ii, jj) - yC(i, j)};
+                                    double r3_0 = pow(norm(r_0), 3);
+                                    double r3_1 = pow(norm(r_1), 3);
+                                    double r3_2 = pow(norm(r_2), 3);
+                                    double c1_0 =  w1_gl(ii) *  w2_gl(jj)/r3_0 * (r_0(0)*dy_0_gldx2(ii, jj) - r_0(1)*dx_0_gldx2(ii, jj));
+                                    double c2_0 =  w1_gl(ii) *  w2_gl(jj)/r3_0 * (r_0(0)*dy_0_gldx1(ii, jj) - r_0(1)*dx_0_gldx1(ii, jj));
+                                    double c1_1 = dw1_gl(ii) *  w2_gl(jj)/r3_1 * (r_1(0)*dy_1_gldx2(ii, jj) - r_1(1)*dx_1_gldx2(ii, jj));
+                                    double c2_2 =  w1_gl(ii) * dw2_gl(jj)/r3_2 * (r_2(0)*dy_2_gldx1(ii, jj) - r_2(1)*dx_2_gldx1(ii, jj));
                                     for (size_t q = 0; q < wings[sD]->ny; q++) // Loop over  Polynomial 2-direction of source
                                         for (size_t p = 0; p < wings[sD]->nx; p++) // Loop over Polynomial 1-direction of source
                                         {
-                                            double dmudx1 = dpsi1(ii, p) *  psi2(jj, q);
-                                            double dmudx2 =  psi1(ii, p) * dpsi2(jj, q);
+                                            double dmu0dx1 = dT1(ii, p) *  T2(jj, q);
+                                            double dmu0dx2 =  T1(ii, p) * dT2(jj, q);
+                                            double dmu1dx1 = T1_1(ii, p) *   T2(jj, q);
+                                            double dmu2dx2 =   T1(ii, p) * T2_2(jj, q);
 
-                                            bw(tD, sD)(k, p+q*wings[sD]->nx) += gl_x[ii].weight * gl_y[jj].weight / r3
-                                                *(r(0)*(dy_gldx2(ii, jj)*dmudx1 - dy_gldx1(ii, jj)*dmudx2)
-                                                - r(1)*(dx_gldx2(ii, jj)*dmudx1 - dx_gldx1(ii, jj)*dmudx2));
+                                            bw(tD, sD)(k, p+q*wings[sD]->nx) += c1_0*dmu0dx1 - c2_0*dmu0dx2 + c1_1*dmu1dx1 - c2_2*dmu2dx2;
                                         }
                                 }
-                    y_gl     =-y_gl;
-                    dy_gldx1 =-dy_gldx1;
-                    dy_gldx2 =-dy_gldx2;
+                    y_0_gl     =-y_0_gl;
+                    y_1_gl     =-y_1_gl;
+                    y_2_gl     =-y_2_gl;
+                    dy_0_gldx1 =-dy_0_gldx1;
+                    dy_1_gldx1 =-dy_1_gldx1;
+                    dy_2_gldx1 =-dy_2_gldx1;
+                    dy_0_gldx2 =-dy_0_gldx2;
+                    dy_1_gldx2 =-dy_1_gldx2;
+                    dy_2_gldx2 =-dy_2_gldx2;
                 }
                 for (const Wake* w:wings[sD]->wakes)
                     for (size_t c = 0; c < 4; c++)
