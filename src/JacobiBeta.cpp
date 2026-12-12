@@ -14,9 +14,9 @@ std::pair<arma::field<arma::mat>, arma::field<arma::mat>> JacobiBeta::powerSerie
     #pragma omp parallel for
     for (size_t k = 0; k < n; k++)
     {
-        arma::vec c(k+1);
         f(k).zeros(n, k+1);
         df(k).zeros(n, k);
+        arma::vec c(k+1);
         for (size_t pp = 0; pp <= k; pp++)
         {
             double g = bi[k][pp]*exp(LGAMMA[2+2*k+2*pp] - LGAMMA[2*pp+1] - LGAMMA[2*k+2])/pow(-2., pp);
