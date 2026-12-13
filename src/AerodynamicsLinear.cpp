@@ -225,7 +225,7 @@ void Aerodynamics::linear()
                                     wings[sD]->phi1->next(p, dx1_gl_w, T1_1_w);
                                     wings[sD]->phi1->nextDerivative(p, x1_gl_w, T1_w, dT1_w);
                                 }
-                                arma::vec cw1 = wings[sD]->phi1->weightFunctionDerivativeFactor(dx1_gl_w);
+                                arma::vec cw1_w = wings[sD]->phi1->weightFunctionDerivativeFactor(dx1_gl_w);
                                 double w2_w = wings[sD]->phi2->weightFunction(-1);
                                 for (size_t ii = 0; ii < wings[sD]->nx; ii++)
                                     for (size_t jj = 0; jj < wings[sD]->ny; jj++)
@@ -247,7 +247,7 @@ void Aerodynamics::linear()
                                                     double c1_0 =  w1_gl_w(ii)*w2_gl_w(jj)/r3_0 * r_0(1)/pow(1 + x2_gl_w(jj), 2);
                                                     double c1_1 = dw1_gl_w(ii)*w2_gl_w(jj)/r3_1 * r_1(1)/pow(1 + x2_gl_w(jj), 2);
                                                     for (size_t p = 0; p < wings[sD]->nx; p++)
-                                                        bw(tD, sD)(k, p+q*wings[sD]->nx) -= (c1_0*dT1_w(ii, p) + c1_1*T1_1_w(ii, p)*cw1(ii)) * psi2_w; 
+                                                        bw(tD, sD)(k, p+q*wings[sD]->nx) -= (c1_0*dT1_w(ii, p) + c1_1*T1_1_w(ii, p)*cw1_w(ii)) * psi2_w; 
                                                 }
                                         }
                                     }
@@ -304,7 +304,7 @@ void Aerodynamics::linear()
                                     wings[sD]->phi2->next(q, dx2_gl, T2_2_w);
                                     wings[sD]->phi2->nextDerivative(q, x2_gl, T2_w, dT2_w);
                                 }
-                                arma::vec cw2 = wings[sD]->phi2->weightFunctionDerivativeFactor(dx2_gl_w);
+                                arma::vec cw2_w = wings[sD]->phi2->weightFunctionDerivativeFactor(dx2_gl_w);
                                 for (size_t jj = 0; jj < wings[sD]->ny; jj++)
                                     for (size_t ii = 0; ii < wings[sD]->nx; ii++)
                                     {
@@ -325,7 +325,7 @@ void Aerodynamics::linear()
                                                     double c2_0 = w1_gl_w(ii)* w2_gl_w(jj)/r3_0 * r_0(1)/pow(1 - x1_gl_w(ii), 2);
                                                     double c2_2 = w1_gl_w(ii)*dw2_gl_w(jj)/r3_2 * r_2(1)/pow(1 - x1_gl_w(ii), 2);
                                                     for (size_t q = 0; q < wings[sD]->ny; q++)
-                                                        bw(tD, sD)(k, p+q*wings[sD]->nx) -= psi1_w*(c2_0*dT2_w(jj, q) + c2_2*T2_2_w(jj, q)*cw2(jj));
+                                                        bw(tD, sD)(k, p+q*wings[sD]->nx) -= psi1_w*(c2_0*dT2_w(jj, q) + c2_2*T2_2_w(jj, q)*cw2_w(jj));
                                                 }
                                         }
                                     }
@@ -381,7 +381,7 @@ void Aerodynamics::linear()
                                     wings[sD]->phi1->next(p, dx1_gl_w, T1_1_w);
                                     wings[sD]->phi1->nextDerivative(p, x1_gl_w, T1_w, dT1_w);
                                 }
-                                arma::vec cw1 = wings[sD]->phi1->weightFunctionDerivativeFactor(dx1_gl_w);
+                                arma::vec cw1_w = wings[sD]->phi1->weightFunctionDerivativeFactor(dx1_gl_w);
                                 double w2_w = wings[sD]->phi2->weightFunction(1);
                                 for (size_t ii = 0; ii < wings[sD]->nx; ii++)
                                     for (size_t jj = 0; jj < wings[sD]->ny; jj++)
@@ -403,7 +403,7 @@ void Aerodynamics::linear()
                                                     double c1_0 =  w1_gl_w(ii)*w2_gl_w(jj)/r3_0 * r_0(1)/pow(1 - x2_gl_w(jj), 2);
                                                     double c1_1 = dw1_gl_w(ii)*w2_gl_w(jj)/r3_1 * r_1(1)/pow(1 - x2_gl_w(jj), 2);
                                                     for (size_t p = 0; p < wings[sD]->nx; p++)
-                                                        bw(tD, sD)(k, p+q*wings[sD]->nx) += (c1_0*dT1_w(ii, p) + c1_1*T1_1_w(ii, p)*cw1(ii)) * psi2_w;
+                                                        bw(tD, sD)(k, p+q*wings[sD]->nx) += (c1_0*dT1_w(ii, p) + c1_1*T1_1_w(ii, p)*cw1_w(ii)) * psi2_w;
                                                 }
                                         }
                                     }
@@ -460,7 +460,7 @@ void Aerodynamics::linear()
                                     wings[sD]->phi2->next(q, dx2_gl, T2_2_w);
                                     wings[sD]->phi2->nextDerivative(q, x2_gl, T2_w, dT2_w);
                                 }
-                                arma::vec cw2 = wings[sD]->phi2->weightFunctionDerivativeFactor(dx2_gl_w);
+                                arma::vec cw2_w = wings[sD]->phi2->weightFunctionDerivativeFactor(dx2_gl_w);
                                 for (size_t jj = 0; jj < wings[sD]->ny; jj++)
                                     for (size_t ii = 0; ii < wings[sD]->nx; ii++)
                                     {
@@ -481,7 +481,7 @@ void Aerodynamics::linear()
                                                     double c2_0 = w1_gl_w(ii)* w2_gl_w(jj)/r3_0 * r_0(1)/pow(1 + x1_gl_w(ii), 2);
                                                     double c2_2 = w1_gl_w(ii)*dw2_gl_w(jj)/r3_2 * r_2(1)/pow(1 + x1_gl_w(ii), 2);
                                                     for (size_t q = 0; q < wings[sD]->ny; q++)
-                                                        bw(tD, sD)(k, p+q*wings[sD]->nx) += psi1_w*(c2_0*dT2_w(jj, q) + c2_2*T2_2_w(jj, q)*cw2(jj));
+                                                        bw(tD, sD)(k, p+q*wings[sD]->nx) += psi1_w*(c2_0*dT2_w(jj, q) + c2_2*T2_2_w(jj, q)*cw2_w(jj));
                                                 }
                                         }
                                     }

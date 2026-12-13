@@ -83,11 +83,6 @@ void Wing::aerodynamicMatrix()
         x_left(i)  = std::max(-1., xi_1(i)-delta/2);
         x_right(i) = std::min(xi_1(i)+delta/2,  1.);
 
-        if (i == i_min)
-            x_left(i)  =-1;
-        if (i == i_max-1)
-            x_right(i) = 1;
-
         if (phi1->basis != Basis::T)
         {
             if (x_left(i) == -1.)
@@ -101,11 +96,6 @@ void Wing::aerodynamicMatrix()
     {
         y_lower(j) = std::max(-1., xi_2(j)-delta/2);
         y_upper(j) = std::min(xi_2(j)+delta/2,  1.);
-
-        if (j == j_min)
-            y_lower(j) =-1;
-        if (j == j_max-1)
-            y_upper(j) = 1;
 
         if (phi2->basis != Basis::T)
         {

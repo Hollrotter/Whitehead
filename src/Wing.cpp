@@ -108,7 +108,6 @@ double Wing::get_area()
             gl_y[j] = fastgl::GLPair(ny, j+1);
             x2_gl(j) =-gl_y[j].x();
         }
-        auto [x_gl, y_gl] = Lagrange::TransfiniteQuadMap(x1_gl, x2_gl, chi);
         auto [dxdx1_gl, dxdx2_gl, dydx1_gl, dydx2_gl] = Lagrange::TransfiniteQuadMetrics(x1_gl, x2_gl, chi);
 
         switch (analysis)
