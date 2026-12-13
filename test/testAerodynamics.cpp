@@ -3,7 +3,7 @@
 
 int main()
 {
-    switch (3)
+    switch (1)
     {
         case 0: // Rectangle (divided at y=0)
         {
@@ -114,6 +114,7 @@ int main()
                                     Wing({&chi2, &chi5, &chi6, &chi7})});
             arma::mat cL(4, 4);
             arma::mat cM(4, 4);
+            Wake wake(&chi6);
             for (size_t j = 0; j < 4; j++)
                 for (size_t i = 0; i < 4; i++)
                 {
@@ -126,6 +127,8 @@ int main()
                     aero.boundary(&chi5, BC::Neumann);
                     // aero.boundary(&chi6, BC::Dirichlet);
                     // aero.boundary(&chi7, BC::Dirichlet);
+                    aero.wake(&wake);
+                    aero(Symmetry::y);
                     aero.linear();
                     aero.output("plot/Data/Aerodynamics/square"+std::to_string(i)+std::to_string(j));
                     cL(i, j) = aero.get_lift();

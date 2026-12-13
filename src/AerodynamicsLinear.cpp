@@ -112,8 +112,8 @@ void Aerodynamics::linear()
                                     {
                                         double dmu0dx1 = dT1(ii, p) *  T2(jj, q);
                                         double dmu0dx2 =  T1(ii, p) * dT2(jj, q);
-                                        double dmu1dx1 = T1_1(ii, p) *   T2(jj, q);
-                                        double dmu2dx2 =   T1(ii, p) * T2_2(jj, q);
+                                        double dmu1dx1 = T1_1(ii, p) *   T2(jj, q) * cw1(ii);
+                                        double dmu2dx2 =   T1(ii, p) * T2_2(jj, q) * cw2(jj);
 
                                         bw(tD, sD)(k, p+q*wings[sD]->nx) -= c1_0*dmu0dx1 - c2_0*dmu0dx2 + c1_1*dmu1dx1 - c2_2*dmu2dx2;
                                     }
@@ -150,8 +150,8 @@ void Aerodynamics::linear()
                                         {
                                             double dmu0dx1 = dT1(ii, p) *  T2(jj, q);
                                             double dmu0dx2 =  T1(ii, p) * dT2(jj, q);
-                                            double dmu1dx1 = T1_1(ii, p) *   T2(jj, q);
-                                            double dmu2dx2 =   T1(ii, p) * T2_2(jj, q);
+                                            double dmu1dx1 = T1_1(ii, p) *   T2(jj, q) * cw1(ii);
+                                            double dmu2dx2 =   T1(ii, p) * T2_2(jj, q) * cw2(jj);
 
                                             bw(tD, sD)(k, p+q*wings[sD]->nx) += c1_0*dmu0dx1 - c2_0*dmu0dx2 + c1_1*dmu1dx1 - c2_2*dmu2dx2;
                                         }
